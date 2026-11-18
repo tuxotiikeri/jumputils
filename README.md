@@ -52,7 +52,7 @@ Polut ratkaistaan suhteessa repositorion sijaintiin. Projekti toimii siksi esime
 
 ## Raportin luominen
 
-Valitse mittauskansio, kirjoita mitattavan nimi ja paina **Create report**. CMJ:n perusraportti avautuu PDF:nä, DJ/SDJ HTML:nä. Jos kansiossa on molempia, molemmat erilliset raportit avataan. Raportit ja laskentaviennit tallennetaan `reports`-kansioon.
+Valitse mittauskansio, kirjoita mitattavan nimi ja paina **Create report**. CMJ:n perusraportti avautuu PDF:nä, DJ/SDJ HTML:nä. Jos kansiossa on molempia, molemmat erilliset raportit avataan. HTML- ja PDF-raportit tallennetaan `reports`-kansioon. CSV- ja JSON-viennit ovat erillään kansiossa `reports/supplementary analysis/RAPORTIN_NIMI/`.
 
 Valitun kansion alikansiot tutkitaan automaattisesti. C3D- ja raakavoima-CSV-tiedostoilla tulee olla sama nimi, esimerkiksi `DJ_1.c3d` ja `DJ_1.csv`.
 
@@ -110,7 +110,7 @@ env\python.exe -m app.cli DATAKANSIO --protocol cmj --cmj-report extended --cmj-
 
 Voimaan ei lisätä suodatusta oletusarvoisesti (`--cmj-force-filter-hz 0`). Myös raakavoiman eventtunnistus toimii ilman lisäsuodatusta. Laajan raportin kulmat ja momentit saavat oletuksena 10 Hz:n lisäsuodatuksen ennen kulmanopeus- ja teholaskentaa; sen voi poistaa arvolla `--cmj-kinematic-filter-hz 0`. Kaikki käytetyt asetukset, lähdekanavat, seisontajakso ja tapahtuma-ajat tallentuvat JSON-tiedostoon.
 
-PDF:n ja HTML-esikatselun rinnalle tallentuvat samalla nimirungolla `_summary.csv`, `_joints.csv`, `_events.csv`, `_force_curves.csv`, `_raw_event_curves.csv`, `_joint_curves.csv` ja `_analysis.json`. PDF ja HTML-kuvaajat toimivat ilman verkkoyhteyttä. Mittauspäivä haetaan ensin trialin omasta ENF-metatiedosta; ilman sitä käytetään käytetyn lähdetiedoston muokkausaikaa (CMJ-perusraportissa CSV). `--measurement-date YYYY-MM-DD` antaa oikean päivän erikseen, jos tiedosto on kopioitu tai viety uudelleen.
+Raportin omaan `supplementary analysis` -alikansioon tallentuvat samalla nimirungolla `_summary.csv`, `_joints.csv`, `_events.csv`, `_force_curves.csv`, `_raw_event_curves.csv`, `_joint_curves.csv` ja `_analysis.json`. PDF ja HTML-kuvaajat toimivat ilman verkkoyhteyttä. Mittauspäivä haetaan ensin trialin omasta ENF-metatiedosta; ilman sitä käytetään käytetyn lähdetiedoston muokkausaikaa (CMJ-perusraportissa CSV). `--measurement-date YYYY-MM-DD` antaa oikean päivän erikseen, jos tiedosto on kopioitu tai viety uudelleen.
 
 ```bat
 env\python.exe -m app.cli data\kuura --protocol cmj --cmj-report performance --output reports\kuura_cmj.pdf --subject "Kuura"

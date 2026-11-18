@@ -14,6 +14,7 @@ from app.c3d.cmj import read_cmj_csv
 from app.nexus.cmj_quick_metrics import analyze_in_jumputils, run
 from app.nexus.cmj_worker import analyze_payload
 from app.reporting.cmj_metadata import measurement_metadata
+from app.utils import supplementary_dir
 from app.reporting.cmj_performance import best_trial, summary_rows, performance_force_figure, athlete_metadata
 
 
@@ -141,7 +142,7 @@ class CMJPerformanceTests(unittest.TestCase):
             with patch('sys.argv', argv), contextlib.redirect_stdout(io.StringIO()):
                 self.assertEqual(main(), 0)
             import json
-            data = json.loads((Path(tmp)/'report_analysis.json').read_text(encoding='utf-8'))
+            data = json.loads((supplementary_dir(Path(tmp)/'report.html')/'report_analysis.json').read_text(encoding='utf-8'))
             self.assertEqual(data['settings']['force_filter_hz'], 0)
             self.assertEqual(data['settings']['force_source'], 'csv')
             self.assertEqual(data['trials'][0]['joint_metrics'], {})
@@ -205,9 +206,12 @@ class CMJPerformanceTests(unittest.TestCase):
             self.assertIn('session_cmj.pdf', output.read_text(encoding='utf-8'))
             self.assertTrue((folder/'session_cmj.pdf').is_file())
             import json
-            manifest = json.loads((folder/'session_cmj_analysis.json').read_text(encoding='utf-8'))
+            manifest = json.loads((supplementary_dir(folder/'session_cmj.pdf')/'session_cmj_analysis.json').read_text(encoding='utf-8'))
             self.assertEqual(len(manifest['trials']), 1)
             self.assertEqual(manifest['settings']['force_source'], 'csv')
+            self.assertFalse(list(folder.glob('*_summary.csv')))
+            self.assertFalse(list(folder.glob('*.json')))
+            self.assertTrue((supplementary_dir(output)/'session_summary.csv').is_file())
 
     def test_enf_date_precedes_file_timestamp(self):
         s, c = synthetic_cmj()

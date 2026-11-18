@@ -31,7 +31,7 @@ from app.reporting.exports import write_contact_csvs
 from app.reporting.formatting import fmt_date
 from app.reporting.html import render_report_html
 from app.reporting.cmj_exports import write_cmj_report
-from app.utils import ensure_parent
+from app.utils import ensure_parent, supplementary_dir
 
 
 def main() -> int:
@@ -43,8 +43,8 @@ def main() -> int:
     parser.add_argument('--measurement-date', default=None, help='Override measurement date (YYYY-MM-DD).')
     parser.add_argument('--output', type=Path, default=Path('dropjump_report.html'))
     parser.add_argument('--subject', default='', help='Measured person shown on the report.')
-    parser.add_argument('--summary-csv', type=Path, default=None, help='DJ/SDJ summary CSV path. Default: output folder / dropjump_summary.csv. CMJ exports use the CMJ HTML filename stem.')
-    parser.add_argument('--contact-csv', type=Path, default=None, help='DJ/SDJ raw contact CSV path. Default: output folder / contact_phases_wide.csv. CMJ exports its own event table.')
+    parser.add_argument('--summary-csv', type=Path, default=None, help='Optional explicit DJ/SDJ summary CSV path. Default: supplementary analysis / report name.')
+    parser.add_argument('--contact-csv', type=Path, default=None, help='Optional explicit DJ/SDJ contact CSV path. Default: supplementary analysis / report name.')
     parser.add_argument('--raw-csv-folder', type=Path, default=None, help='Optional folder for raw Nexus force CSV files. Default: same folder as each C3D file.')
     parser.add_argument('--plate-left', type=int, default=4)
     parser.add_argument('--plate-right', type=int, default=3)
@@ -83,8 +83,9 @@ def main() -> int:
             parser.error('--measurement-date must be YYYY-MM-DD')
 
     output_html = args.output
-    summary_csv = args.summary_csv if args.summary_csv is not None else output_html.parent / 'dropjump_summary.csv'
-    contact_csv = args.contact_csv if args.contact_csv is not None else output_html.parent / 'contact_phases_wide.csv'
+    export_dir = supplementary_dir(output_html)
+    summary_csv = args.summary_csv if args.summary_csv is not None else export_dir / (output_html.stem+'_summary.csv')
+    contact_csv = args.contact_csv if args.contact_csv is not None else export_dir / (output_html.stem+'_contact_phases.csv')
 
     cfg = Config(
         cmj=CMJConfig(force_source=args.cmj_force_source, baseline_start_s=args.cmj_baseline_start,

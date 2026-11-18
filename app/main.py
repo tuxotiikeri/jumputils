@@ -100,8 +100,6 @@ class JumputilsApp:
         stamp = datetime.now().strftime("%Y-%m-%d_%H%M")
         stem = f"{safe_filename(subject)}_jumps_{stamp}"
         output_html = REPORTS_DIR / f"{stem}.html"
-        summary_csv = REPORTS_DIR / f"{stem}_summary.csv"
-        contact_csv = REPORTS_DIR / f"{stem}_contact_phases.csv"
 
         command = [
             sys.executable,
@@ -117,10 +115,6 @@ class JumputilsApp:
             subject,
             "--output",
             str(output_html),
-            "--summary-csv",
-            str(summary_csv),
-            "--contact-csv",
-            str(contact_csv),
         ]
 
         self.create_button.configure(state="disabled")

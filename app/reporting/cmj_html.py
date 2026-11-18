@@ -154,7 +154,7 @@ def trial_section(r, index, best):
       </div></details>'''
 
 
-def render_cmj_report_html(results, cfg, errors=(), downloads=(), measurement_date=None):
+def render_cmj_report_html(results, cfg, errors=(), downloads=(), measurement_date=None, download_base=None):
     from app.reporting.cmj_metadata import measurement_metadata, filter_metadata
     date_text, date_source = measurement_metadata(results, measurement_date)
     if not results:
@@ -169,7 +169,9 @@ def render_cmj_report_html(results, cfg, errors=(), downloads=(), measurement_da
     errors_html = ('<aside class="notice"><strong>Skipped files</strong><ul>'+''.join(f'<li>{escape(e)}</li>' for e in errors)+'</ul></aside>') if errors else ''
     sections = ''.join(trial_section(r, i, best) for i, r in enumerate(results, 1))
     links = ' · '.join(f'<a href="#trial-{i}">{escape(r.trial_name)}</a>' for i, r in enumerate(results, 1))
-    downloads_html = ' · '.join(f'<a href="{quote(path.name)}" download>{escape(label)}</a>' for label, path in downloads)
+    downloads_html = ' · '.join(
+        f'<a href="{quote(path.relative_to(download_base).as_posix() if download_base is not None else path.name)}" download>{escape(label)}</a>'
+        for label, path in downloads)
     refs = ''.join(f'<li><a href="{url}">{escape(label)}</a></li>' for label, url in REFERENCES)
     return f'''<!doctype html><html lang="en"><head><meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">

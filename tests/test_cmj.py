@@ -15,6 +15,7 @@ from app.analysis.cmj_models import CMJSignals
 from app.c3d.cmj import csv_point_offset, moment_scale, read_cmj_trial
 from app.c3d.reader import scan_trial_files
 from app.config import Config
+from app.utils import supplementary_dir
 from app.protocols.cmj import TRIAL_CMJ
 from app.protocols.common import classify_trial, contact_key_for_trial
 from app.reporting.cmj_exports import write_cmj_report
@@ -292,7 +293,7 @@ class CMJWorkflowTests(unittest.TestCase):
             stack.enter_context(patch('sys.argv', ['jumputils', tmp, '--recursive', '--protocol', 'cmj', '--cmj-report', 'extended', '--output', str(output), '--cmj-baseline-start', '0', '--cmj-force-filter-hz', '0', '--cmj-kinematic-filter-hz', '0']))
             stack.enter_context(patch('builtins.print'))
             self.assertEqual(main(), 0)
-            manifest = json.loads(output.with_name('report_analysis.json').read_text(encoding='utf-8'))
+            manifest = json.loads((supplementary_dir(output)/'report_analysis.json').read_text(encoding='utf-8'))
             self.assertEqual(len(manifest['trials']), 3)
             self.assertEqual(len(manifest['skipped_files']), 1)
             self.assertEqual(manifest['best_trial_id'], 3)
@@ -375,10 +376,19 @@ class CMJWorkflowTests(unittest.TestCase):
             self.assertNotIn('Skipped', html)
             extended = output.with_name('cmj_extended.html').read_text(encoding='utf-8')
             self.assertIn('bad&lt;trial&gt;', extended)
-            manifest = json.loads(output.with_name('cmj_analysis.json').read_text(encoding='utf-8'))
+            manifest = json.loads((supplementary_dir(output)/'cmj_analysis.json').read_text(encoding='utf-8'))
             self.assertEqual(len(manifest['trials']), 2)
             self.assertEqual(manifest['best_trial_id'], 2)
-            self.assertNotIn('NaN', output.with_name('cmj_analysis.json').read_text())
+            self.assertNotIn('NaN', (supplementary_dir(output)/'cmj_analysis.json').read_text())
+            self.assertFalse(list(output.parent.glob('*.csv')))
+            self.assertFalse(list(output.parent.glob('*.json')))
+            from urllib.parse import unquote
+            import re
+            links = re.findall(r'href="([^"]+)" download', extended)
+            self.assertTrue(links)
+            for link in links:
+                self.assertTrue((output.parent/unquote(link)).is_file())
+                self.assertTrue(unquote(link).startswith('supplementary analysis/cmj/'))
 
 
 if __name__ == '__main__':

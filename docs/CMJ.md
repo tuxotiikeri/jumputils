@@ -106,3 +106,8 @@ Merrigan et al., *Analyzing Force-Time Curves: Comparison of Commercially Availa
 Zanoni and O'Reilly's 2026 SportRxiv preprint compared raw, 50 Hz and 100 Hz force signals from CMJ and drop jumps (six participants, 30 trials per protocol). They found no statistical differences from raw in the investigated 100 Hz conditions. The study includes landing impacts and is not yet peer-reviewed; this is support for testing 100 Hz when filtering is needed, not a guarantee of unchanged CMJ peaks or jump heights. Source: https://doi.org/10.51224/SportRxiv.744
 
 A 100 Hz sampling rate and a 100 Hz low-pass cutoff are different settings. Filtering decisions should specify sample rate, cutoff, order, phase response and affected metrics. In this application, clean raw CSV remains the performance default; matching force/kinematic filtering belongs to the separate inverse-dynamics workflow.
+
+
+## Output organization
+
+The report directory contains HTML and PDF reports only. Automatic CSV and JSON exports are stored in `supplementary analysis/<report stem>/` beneath that directory, for both DJ/SDJ and CMJ. Report-specific subdirectories avoid overwriting exports from unrelated sessions. Extended HTML download links resolve to these subdirectories. Explicit CLI `--summary-csv` and `--contact-csv` paths remain honored. These exports retain processing provenance for checking reports; the application is intended for reporting rather than a general research pipeline.

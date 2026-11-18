@@ -7,7 +7,7 @@ import numpy as np
 import pandas as pd
 
 from app.reporting.cmj_html import render_cmj_report_html
-from app.utils import ensure_parent
+from app.utils import ensure_parent, supplementary_dir
 
 
 def _finite_json(value):
@@ -23,6 +23,8 @@ def _finite_json(value):
 def write_cmj_report(results, cfg, output: Path, errors=(), report_mode='both', measurement_date=None):
     """One report per folder; stable trial_id disambiguates duplicate basenames."""
     ensure_parent(output)
+    export_dir = supplementary_dir(output)
+    export_dir.mkdir(parents=True, exist_ok=True)
     best = max(results, key=lambda r: r.metrics['jump_height_m'])
     summary, joints, events, force_curves, joint_curves, manifest, event_curves = [], [], [], [], [], [], []
     for index, r in enumerate(results, 1):
@@ -51,7 +53,7 @@ def write_cmj_report(results, cfg, output: Path, errors=(), report_mode='both', 
                          'provenance': r.provenance, 'warnings': r.warnings})
     exports = []
     if event_curves:
-        event_path = output.with_name(output.stem+'_raw_event_curves.csv')
+        event_path = export_dir / (output.stem+'_raw_event_curves.csv')
         pd.concat(event_curves, ignore_index=True).to_csv(event_path, index=False)
         exports.append(('Native event-force curves CSV', event_path))
     for suffix, label, data in [('summary', 'Performance CSV', pd.DataFrame(summary)),
@@ -59,10 +61,10 @@ def write_cmj_report(results, cfg, output: Path, errors=(), report_mode='both', 
                                ('events', 'Events CSV', pd.DataFrame(events)),
                                ('force_curves', 'Force & COM curves CSV', pd.concat(force_curves, ignore_index=True)),
                                ('joint_curves', 'Joint curves CSV', pd.concat(joint_curves, ignore_index=True))]:
-        path = output.with_name(output.stem+'_'+suffix+'.csv')
+        path = export_dir / (output.stem+'_'+suffix+'.csv')
         data.to_csv(path, index=False)
         exports.append((label, path))
-    manifest_path = output.with_name(output.stem+'_analysis.json')
+    manifest_path = export_dir / (output.stem+'_analysis.json')
     from app.reporting.cmj_metadata import measurement_metadata
     date_label, date_source = measurement_metadata(results, measurement_date)
     manifest_path.write_text(json.dumps(_finite_json({
@@ -81,7 +83,8 @@ def write_cmj_report(results, cfg, output: Path, errors=(), report_mode='both', 
     include_extended = report_mode in {'both', 'extended'} and has_motion
     if include_extended:
         extended_path.write_text(render_cmj_report_html(results, cfg, errors, exports,
-                                                       measurement_date=measurement_date), encoding='utf-8')
+                                                       measurement_date=measurement_date,
+                                                       download_base=output.parent), encoding='utf-8')
     if report_mode in {'both', 'performance'}:
         write_performance_pdf(results, cfg, pdf_path, measurement_date)
         html_path.write_text(render_performance_html(results, cfg, pdf_path,
