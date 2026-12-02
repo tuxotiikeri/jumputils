@@ -38,7 +38,7 @@ def main() -> int:
     parser = argparse.ArgumentParser(description='Generate Metropolia DJ/SDJ and CMJ reports from C3D and force-plate data.')
     parser.add_argument('folder', type=Path)
     parser.add_argument('--recursive', action='store_true')
-    parser.add_argument('--protocol', choices=['auto', 'dj', 'cmj'], default='auto', help='Auto writes separate DJ/SDJ and CMJ reports when both are present.')
+    parser.add_argument('--protocol', choices=['auto', 'dj', 'cmj'], default='auto', help='Auto processes both report types when present; dj and cmj select one type.')
     parser.add_argument('--cmj-report', choices=['performance', 'extended', 'both'], default='performance', help='Default: raw-CSV performance PDF. Motion analysis requires an explicit extended/both selection.')
     parser.add_argument('--measurement-date', default=None, help='Override measurement date (YYYY-MM-DD).')
     parser.add_argument('--output', type=Path, default=Path('dropjump_report.html'))
@@ -71,7 +71,32 @@ def main() -> int:
     parser.add_argument('--cmj-forward-axis', choices=['x', 'y'], default='x', help='Laboratory forward axis for rotation-only thorax fallback.')
     parser.add_argument('--cmj-forward-sign', type=float, choices=[-1.0, 1.0], default=1.0)
     args = parser.parse_args()
-    if args.cmj_report != 'extended':
+    selected_protocols = ('dj', 'cmj') if args.protocol == 'auto' else (args.protocol,)
+    files = scan_trial_files(args.folder, recursive=args.recursive)
+    if 'cmj' in selected_protocols:
+        csv_candidates = args.folder.rglob('*') if args.recursive else args.folder.glob('*')
+        c3d_stems = {(p.parent, p.stem.casefold()) for p in files}
+        files += sorted(p for p in csv_candidates if p.suffix.lower() == '.csv'
+                        and classify_trial(p.stem) == TRIAL_CMJ and p.is_file()
+                        and (p.parent, p.stem.casefold()) not in c3d_stems)
+
+    trials = []
+    present_protocols = set()
+    for path in files:
+        trial_type = classify_trial(path.stem)
+        protocol = 'cmj' if trial_type == TRIAL_CMJ else 'dj'
+        if protocol in selected_protocols:
+            trials.append((path, trial_type))
+            present_protocols.add(protocol)
+
+    if 'dj' in selected_protocols and 'dj' not in present_protocols:
+        print('Skipped DJ/SDJ: no DJ/SDJ C3D trials found.')
+    if 'cmj' in selected_protocols and 'cmj' not in present_protocols:
+        print('Skipped CMJ: no CMJ C3D or force CSV trials found.')
+    if not trials:
+        raise SystemExit('No trials found for the selected report types.')
+
+    if 'cmj' in present_protocols and args.cmj_report != 'extended':
         if args.cmj_force_source == 'c3d':
             parser.error('CMJ performance reporting requires raw force CSV. C3D force is available only with --cmj-report extended.')
         args.cmj_force_source = 'csv'
@@ -114,25 +139,11 @@ def main() -> int:
         body_mass_override=args.body_mass,
     )
 
-    files = scan_trial_files(args.folder, recursive=cfg.recursive)
-    csv_candidates = args.folder.rglob('*') if cfg.recursive else args.folder.glob('*')
-    c3d_stems = {(p.parent, p.stem.casefold()) for p in files}
-    files += sorted(p for p in csv_candidates if p.suffix.lower() == '.csv'
-                    and classify_trial(p.stem) == TRIAL_CMJ
-                    and (p.parent, p.stem.casefold()) not in c3d_stems)
-    if args.protocol != 'auto':
-        files = [p for p in files if (classify_trial(p.stem) == TRIAL_CMJ) == (args.protocol == 'cmj')]
-    if not files:
-        raise SystemExit('No matching DJ/SDJ/CMJ C3D files found')
-
     results: List[TrialResult] = []
     cmj_results = []
     cmj_errors = []
     errors: List[str] = []
-    for path in files:
-        ttype = classify_trial(path.stem)
-        if ttype is None:
-            continue
+    for path, ttype in trials:
         try:
             if ttype == TRIAL_CMJ:
                 if path.suffix.lower() == '.c3d' and args.cmj_force_source == 'csv' and args.cmj_report == 'performance':
@@ -163,7 +174,7 @@ def main() -> int:
             print(' -', err)
 
     if not results and not cmj_results:
-        raise SystemExit('No trials were processed successfully. See the skipped-file reasons above; check force sources, CMJ quiet standing and plate selection.')
+        raise SystemExit('No trials were processed successfully. See the skipped-file reasons for details.')
     if results and output_html.suffix.lower() == '.pdf':
         output_html = output_html.with_suffix('.html')
         cfg.output_html = output_html

@@ -46,6 +46,8 @@ class JumputilsApp:
         initial_data = DEFAULT_DATA_DIR if DEFAULT_DATA_DIR.exists() else PROJECT_DIR
         self.folder_var = tk.StringVar(value=str(initial_data))
         self.subject_var = tk.StringVar()
+        self.cmj_var = tk.BooleanVar(value=True)
+        self.dj_var = tk.BooleanVar(value=True)
         self.status_var = tk.StringVar(value="Select the measurement folder and enter a name.")
 
         frame = ttk.Frame(root, padding=22)
@@ -65,11 +67,17 @@ class JumputilsApp:
         subject_entry = ttk.Entry(frame, textvariable=self.subject_var, width=62)
         subject_entry.grid(row=4, column=0, columnspan=2, sticky="ew", pady=(4, 18))
 
+        protocol_frame = ttk.Frame(frame)
+        protocol_frame.grid(row=5, column=0, columnspan=2, sticky="w", pady=(0, 14))
+        ttk.Label(protocol_frame, text="Report types").grid(row=0, column=0, sticky="w", pady=(0, 4))
+        ttk.Checkbutton(protocol_frame, text="CMJ", variable=self.cmj_var).grid(row=1, column=0, sticky="w", padx=(0, 18))
+        ttk.Checkbutton(protocol_frame, text="DJ/SDJ", variable=self.dj_var).grid(row=1, column=1, sticky="w")
+
         self.create_button = ttk.Button(frame, text="Create report", command=self.create_report)
-        self.create_button.grid(row=5, column=0, columnspan=2, sticky="ew", ipady=5)
+        self.create_button.grid(row=6, column=0, columnspan=2, sticky="ew", ipady=5)
 
         ttk.Label(frame, textvariable=self.status_var, foreground="#53565a", wraplength=500).grid(
-            row=6, column=0, columnspan=2, sticky="w", pady=(14, 0)
+            row=7, column=0, columnspan=2, sticky="w", pady=(14, 0)
         )
 
         subject_entry.focus_set()
@@ -83,8 +91,12 @@ class JumputilsApp:
             self.folder_var.set(selected)
 
     def create_report(self) -> None:
+        if self.create_button.instate(["disabled"]):
+            return
         folder = Path(self.folder_var.get().strip())
         subject = self.subject_var.get().strip()
+        cmj_selected = self.cmj_var.get()
+        dj_selected = self.dj_var.get()
 
         if not folder.is_dir():
             messagebox.showerror("Folder not found", "Select an existing measurement folder.")
@@ -92,30 +104,34 @@ class JumputilsApp:
         if not subject:
             messagebox.showerror("Name missing", "Enter the measured person's name.")
             return
+        if not (cmj_selected or dj_selected):
+            messagebox.showerror("Report type missing", "Select CMJ, DJ/SDJ, or both.")
+            return
         if not CLI_MODULE.is_file():
             messagebox.showerror("Program file missing", f"Could not find:\n{CLI_MODULE}")
             return
 
         REPORTS_DIR.mkdir(parents=True, exist_ok=True)
-        stamp = datetime.now().strftime("%Y-%m-%d_%H%M")
+        stamp = datetime.now().strftime("%Y-%m-%d_%H%M%S_%f")
         stem = f"{safe_filename(subject)}_jumps_{stamp}"
         output_html = REPORTS_DIR / f"{stem}.html"
 
         command = [
             sys.executable,
+            "-X", "utf8",
             "-m",
             "app.cli",
             str(folder),
             "--recursive",
-            "--cmj-report",
-            "performance",
-            "--cmj-force-source",
-            "csv",
+            "--protocol",
+            "auto" if cmj_selected and dj_selected else "cmj" if cmj_selected else "dj",
             "--subject",
             subject,
             "--output",
             str(output_html),
         ]
+        if cmj_selected:
+            command.extend(["--cmj-report", "performance", "--cmj-force-source", "csv"])
 
         self.create_button.configure(state="disabled")
         self.status_var.set("Creating report… This may take a moment.")
@@ -142,11 +158,12 @@ class JumputilsApp:
             return
 
         if completed.returncode == 0 and session_reports(output_html):
-            warnings = completed.stdout.strip() if 'Warnings / skipped files:' in completed.stdout else ''
-            self.root.after(0, self._report_finished, output_html, warnings)
+            notes = '\n'.join(line for line in completed.stdout.splitlines()
+                              if line.startswith(('Skipped ', 'Warnings / skipped files:', ' - ')))
+            self.root.after(0, self._report_finished, output_html, notes)
             return
 
-        details = (completed.stderr or completed.stdout or "").strip()
+        details = '\n\n'.join(part.strip() for part in (completed.stderr, completed.stdout) if part.strip())
         if not details:
             details = (
                 "The report process exited without a text error.\n\n"
@@ -157,22 +174,22 @@ class JumputilsApp:
             )
         self.root.after(0, self._report_failed, details)
 
-    def _report_finished(self, output_html: Path, warnings: str = '') -> None:
+    def _report_finished(self, output_html: Path, notes: str = '') -> None:
         reports = session_reports(output_html)
         self.create_button.configure(state="normal")
         self.status_var.set(f"Created {len(reports)} report(s) in {output_html.parent}")
         for report in reports:
             webbrowser.open(report.resolve().as_uri())
         details = 'Reports saved to:\n'+'\n'.join(str(p) for p in reports)
-        if warnings:
-            messagebox.showwarning('Reports created with analysis notes', details+'\n\n'+warnings[-3000:])
+        if notes:
+            messagebox.showwarning('Reports created with analysis notes', details+'\n\n'+notes[:3000])
         else:
             messagebox.showinfo('Reports created', details)
 
     def _report_failed(self, details: str) -> None:
         self.create_button.configure(state="normal")
         self.status_var.set("Report creation failed.")
-        messagebox.showerror("Could not create report", details[-4000:])
+        messagebox.showerror("Could not create report", details[:4000])
 
 
 def main() -> int:

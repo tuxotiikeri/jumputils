@@ -52,7 +52,7 @@ Polut ratkaistaan suhteessa repositorion sijaintiin. Projekti toimii siksi esime
 
 ## Raportin luominen
 
-Valitse mittauskansio, kirjoita mitattavan nimi ja paina **Create report**. CMJ:n perusraportti avautuu PDF:nä, DJ/SDJ HTML:nä. Jos kansiossa on molempia, molemmat erilliset raportit avataan. HTML- ja PDF-raportit tallennetaan `reports`-kansioon. CSV- ja JSON-viennit ovat erillään kansiossa `reports/supplementary analysis/RAPORTIN_NIMI/`.
+Valitse mittauskansio, kirjoita mitattavan nimi ja valitse **CMJ**, **DJ/SDJ** tai molemmat. Oletuksena molemmat ovat valittuina. **Create report** käsittelee kansiosta löytyvät valitut suoritustyypit ja ilmoittaa, jos jokin valittu tyyppi puuttuu. CMJ:n perusraportti avautuu PDF:nä, DJ/SDJ HTML:nä. HTML- ja PDF-raportit tallennetaan `reports`-kansioon. CSV- ja JSON-viennit ovat erillään kansiossa `reports/supplementary analysis/RAPORTIN_NIMI/`.
 
 Valitun kansion alikansiot tutkitaan automaattisesti. C3D- ja raakavoima-CSV-tiedostoilla tulee olla sama nimi, esimerkiksi `DJ_1.c3d` ja `DJ_1.csv`.
 
@@ -78,7 +78,7 @@ Tiedostonimet `CMJ_1.c3d`, `CMJ_2.c3d` jne. tunnistetaan automaattisesti (myös 
 
 Laaja HTML-raportti niveltyöstä, tehoista, thoraxista ja sekvensoinnista jää rinnalle nimellä `_extended.html`, kun liikeanalyysikanavia on käytettävissä. `--cmj-report performance|extended|both` valitsee sisällön (oletus `performance`; laaja liikeanalyysi vain erikseen valittaessa). Voimalevydatasta tehdään perusraportti ilman liikeanalyysisivuja. Virheelliset tiedostot ja analyysin huomautukset kirjataan lokiin ja JSON-vientiin.
 
-Graafisen käyttöliittymän **Create report** tunnistaa CMJ:t automaattisesti. Jos kansiossa on myös DJ/SDJ-suorituksia, syntyy kaksi raporttia: pyydetty DJ/SDJ-raportti ja sen vierelle `_cmj.pdf` sekä HTML-esikatselu. Molemmat raportit avataan, ja DJ-raportissa on myös linkki CMJ-PDF:ään. Pelkistä CMJ-tiedostoista syntyy suoraan CMJ-raportti.
+Kun molemmat suoritustyypit on valittu ja niistä löytyy analysoitavia suorituksia, sovellus avaa DJ/SDJ-raportin sekä CMJ-PDF:n, jonka nimi päättyy `_cmj.pdf`. DJ-raportissa on myös linkki CMJ-PDF:ään.
 
 ```bat
 env\python.exe -m app.cli data\kuura --protocol cmj --subject "Kuura" --output reports\kuura_cmj.html
