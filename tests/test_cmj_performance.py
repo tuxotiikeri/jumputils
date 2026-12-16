@@ -16,6 +16,10 @@ from app.nexus.cmj_worker import analyze_payload
 from app.reporting.cmj_metadata import measurement_metadata
 from app.utils import supplementary_dir
 from app.reporting.cmj_performance import best_trial, summary_rows, performance_force_figure, athlete_metadata
+from app.reporting.cmj_performance import braking_propulsion_figure
+from app.reporting.cmj_performance import best_jump_rows
+from app.reporting.cmj_reference import CMJReference
+from app.reporting.style import LEFT_RED, RIGHT_BLUE
 
 
 def force_csv(path, force, rate=1000):
@@ -25,6 +29,35 @@ def force_csv(path, force, rate=1000):
 
 
 class CMJPerformanceTests(unittest.TestCase):
+    def test_flight_time_includes_landing_on_another_plate(self):
+        s, cfg = synthetic_cmj()
+        force = s.vertical_force_n.copy()
+        force[s.force_time_s >= 2.4] = 0
+        landing = np.where(s.force_time_s >= 2.4, 800., 0.)
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / 'CMJ_1.csv'
+            force_csv(path, force)
+            base = path.read_text().splitlines()
+            for exported in (False, True):
+                with self.subTest(exported=exported):
+                    rows = base.copy()
+                    rows[2] += ',7 - Force,,' + (',Combined Force,,' if exported else '')
+                    rows[3] += ',Fx,Fy,Fz' * (2 if exported else 1)
+                    rows[4] += ',N,N,N' * (2 if exported else 1)
+                    for j, (plate, total) in enumerate(zip(landing, force + landing), 5):
+                        rows[j] += f',0,0,{-plate}' + (f',0,0,{-total}' if exported else '')
+                    path.write_text('\n'.join(rows))
+                    result = process_cmj_trial(read_cmj_csv(path, cfg), cfg)
+                    self.assertNotIn('landing', result.events)
+                    self.assertAlmostEqual(result.events['flight_landing'], 2.4, delta=.002)
+                    self.assertAlmostEqual(result.metrics['flight_time_s'], .5, delta=.002)
+                    self.assertAlmostEqual(result.metrics['flight_time_jump_height_m'],
+                                           cfg.cmj.gravity * .5**2 / 8, delta=.003)
+                    self.assertEqual('Nexus Combined Force' in result.provenance['flight_time_source'], exported)
+            force_csv(path, force)
+            missing = process_cmj_trial(read_cmj_csv(path, cfg), cfg)
+            self.assertTrue(np.isnan(missing.metrics['flight_time_jump_height_m']))
+
     def test_summary_values_are_plain_and_best_trial_is_height_selected(self):
         from copy import deepcopy
         s, c = synthetic_cmj()
@@ -39,8 +72,10 @@ class CMJPerformanceTests(unittest.TestCase):
             self.assertNotIn('<u>', row[2])
             self.assertNotIn('<u>', row[3])
         labels = [row[0] for row in summary_rows([first, second])]
-        self.assertEqual(labels[4:6], ['Braking net impulse (N·s)', 'Propulsive net impulse (N·s)'])
-        self.assertEqual(labels[8:10], ['Countermovement depth (cm)', 'Braking time (ms)'])
+        self.assertEqual(labels[:6], ['Jump height (cm)', 'Peak vertical force (N)',
+                                     'Peak vertical force (× body weight)', 'Time to take-off (ms)',
+                                     'Peak propulsive power (W)', 'Peak propulsive power (W/kg)'])
+        self.assertEqual(labels[9:11], ['Braking net impulse (N·s)', 'Propulsive net impulse (N·s)'])
         self.assertNotIn('negative', labels[-1])
 
     def test_athlete_metadata_has_weight_and_trials_without_event_plumbing(self):
@@ -50,33 +85,66 @@ class CMJPerformanceTests(unittest.TestCase):
         self.assertEqual(metadata['Body mass'], '75,0 kg')
         self.assertEqual(metadata['Trials'], '1')
         self.assertNotIn('Events', metadata)
+        self.assertNotIn('Filtering', metadata)
         self.assertEqual(metadata['Measurement date'], '28.09.2026')
         self.assertEqual(metadata['Force plates'], 'AMTI HPS400600 running at 1000 Hz.')
 
-    def test_force_plot_shares_scales_and_stops_at_takeoff(self):
+    def test_overview_force_plot_stops_at_takeoff_and_uses_lab_side_colors(self):
         import matplotlib.pyplot as plt
         s, c = synthetic_cmj()
         s.side_vertical_force_n = {'L': s.vertical_force_n*.45, 'R': s.vertical_force_n*.55}
         r = process_cmj_trial(s, c)
         fig = performance_force_figure([r])
         try:
-            full, _, braking, propulsion = fig.axes
-            self.assertEqual(full.get_ylim(), braking.get_ylim())
-            self.assertEqual(full.get_ylim(), propulsion.get_ylim())
+            full, timeline = fig.axes
             self.assertEqual([line.get_label() for line in full.lines], ['Left', 'Right', 'Combined'])
-            self.assertAlmostEqual(full.get_xlim()[1], (r.events['takeoff']-r.events['onset'])*1000)
+            self.assertEqual([line.get_color() for line in full.lines[:2]], [LEFT_RED, RIGHT_BLUE])
+            onset, bottom, takeoff = (r.events[key] for key in ('onset', 'com_bottom', 'takeoff'))
+            duration_ms = (takeoff-onset)*1000
+            self.assertEqual(full.get_xlim(), timeline.get_xlim())
             for line in full.lines:
                 self.assertAlmostEqual(line.get_xdata()[0], 0)
-                self.assertAlmostEqual(line.get_xdata()[-1], full.get_xlim()[1])
-            for ax in (full, braking, propulsion):
-                self.assertFalse(any(line.get_visible() for line in ax.get_xgridlines()+ax.get_ygridlines()))
+                self.assertAlmostEqual(line.get_xdata()[-1], duration_ms)
+            np.testing.assert_allclose([pose.xy[0] for pose in timeline.artists],
+                                       [0, (bottom-onset)*1000, duration_ms*1.06])
+            self.assertFalse(any(line.get_visible() for line in full.get_xgridlines()+full.get_ygridlines()))
             text = ' '.join(label.get_text() for label in full.texts)
-            self.assertIn('Peak GRF', text)
-            self.assertIn('Braking impulse', text)
-            self.assertIn('Propulsive impulse', text)
+            self.assertIn('Peak force', text)
+            self.assertIn('Unweighting', text)
             self.assertNotIn('Landing', text)
+            self.assertLess(full.get_position().height * fig.get_figheight()
+                            / (full.get_position().width * fig.get_figwidth()), .45)
+            overview = best_jump_rows(r)
+            self.assertEqual(overview[0], ['Peak force (N)', '668', '817', '1485'])
+            self.assertEqual([row[0] for row in overview[2:]],
+                             ['Braking net impulse (N·s)', 'Propulsive net impulse (N·s)'])
+            for key in ('braking_impulse_ns', 'propulsive_impulse_ns'):
+                self.assertAlmostEqual(r.metrics[f'left_{key}'], r.metrics[key]*.45)
+                self.assertAlmostEqual(r.metrics[f'right_{key}'], r.metrics[key]*.55)
+            self.assertAlmostEqual(r.metrics['peak_vertical_force_bw'],
+                                   r.metrics['peak_vertical_force_n_kg']/c.cmj.gravity)
         finally:
             plt.close(fig)
+
+    def test_combined_phase_plot_uses_body_weight_and_a_band_without_a_mean_line(self):
+        import matplotlib.pyplot as plt
+        s, c = synthetic_cmj()
+        r = process_cmj_trial(s, c)
+        pct = np.arange(101)
+        ref = CMJReference('FemACL reference', 13, {}, (pct, np.ones(101), np.ones(101)*2))
+        figure = braking_propulsion_figure([r], ref)
+        try:
+            ax, = figure.axes
+            trial, = [line for line in ax.lines if line.get_label() == r.trial_name]
+            self.assertEqual(ax.get_xlim(), (0, 100))
+            self.assertEqual(len(ax.collections), 1)
+            self.assertFalse(any('FemACL' in line.get_label() for line in ax.lines))
+            self.assertAlmostEqual(max(trial.get_ydata()), max(r.curves['force_n'])
+                                   / r.metrics['quiet_standing_force_n'])
+            self.assertAlmostEqual(r.metrics['peak_propulsive_power_w_kg'] * 75,
+                                   r.metrics['peak_propulsive_power_w'])
+        finally:
+            plt.close(figure)
 
     def test_performance_csv_mode_does_not_parse_matching_c3d(self):
         from app.cli import main

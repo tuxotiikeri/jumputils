@@ -40,6 +40,7 @@ def main() -> int:
     parser.add_argument('--recursive', action='store_true')
     parser.add_argument('--protocol', choices=['auto', 'dj', 'cmj'], default='auto', help='Auto processes both report types when present; dj and cmj select one type.')
     parser.add_argument('--cmj-report', choices=['performance', 'extended', 'both'], default='performance', help='Default: raw-CSV performance PDF. Motion analysis requires an explicit extended/both selection.')
+    parser.add_argument('--cmj-reference', type=Path, help='Folder containing a single internal CMJ reference for the performance report.')
     parser.add_argument('--measurement-date', default=None, help='Override measurement date (YYYY-MM-DD).')
     parser.add_argument('--output', type=Path, default=Path('dropjump_report.html'))
     parser.add_argument('--subject', default='', help='Measured person shown on the report.')
@@ -139,6 +140,17 @@ def main() -> int:
         body_mass_override=args.body_mass,
     )
 
+    reference = None
+    if args.cmj_reference is not None:
+        if 'cmj' not in selected_protocols or args.cmj_report == 'extended':
+            parser.error('--cmj-reference requires CMJ performance reporting.')
+        if 'cmj' in present_protocols:
+            from app.reporting.cmj_reference import load_cmj_reference
+            try:
+                reference = load_cmj_reference(args.cmj_reference, cfg)
+            except (OSError, ValueError, KeyError, TypeError) as error:
+                parser.error(f'Could not load CMJ reference: {error}')
+
     results: List[TrialResult] = []
     cmj_results = []
     cmj_errors = []
@@ -185,7 +197,8 @@ def main() -> int:
     if cmj_results:
         cmj_output = output_html.with_name(output_html.stem + '_cmj.html') if results else output_html
         write_cmj_report(cmj_results, cfg, cmj_output, cmj_errors,
-                         report_mode=args.cmj_report, measurement_date=args.measurement_date)
+                         report_mode=args.cmj_report, measurement_date=args.measurement_date,
+                         reference=reference)
         print(f'Wrote CMJ report to {cmj_output.with_suffix(".pdf") if args.cmj_report != "extended" else cmj_output}')
         print(f'CMJ: {len(cmj_results)} trials; best height: {max(cmj_results, key=lambda r: r.metrics["jump_height_m"]).trial_name}')
     if not results:

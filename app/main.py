@@ -46,6 +46,7 @@ class JumputilsApp:
         initial_data = DEFAULT_DATA_DIR if DEFAULT_DATA_DIR.exists() else PROJECT_DIR
         self.folder_var = tk.StringVar(value=str(initial_data))
         self.subject_var = tk.StringVar()
+        self.cmj_reference_var = tk.StringVar()
         self.cmj_var = tk.BooleanVar(value=True)
         self.dj_var = tk.BooleanVar(value=True)
         self.status_var = tk.StringVar(value="Select the measurement folder and enter a name.")
@@ -73,11 +74,17 @@ class JumputilsApp:
         ttk.Checkbutton(protocol_frame, text="CMJ", variable=self.cmj_var).grid(row=1, column=0, sticky="w", padx=(0, 18))
         ttk.Checkbutton(protocol_frame, text="DJ/SDJ", variable=self.dj_var).grid(row=1, column=1, sticky="w")
 
+        ttk.Label(frame, text="CMJ reference folder (optional)").grid(row=6, column=0, sticky="w")
+        ttk.Entry(frame, textvariable=self.cmj_reference_var, width=62).grid(
+            row=7, column=0, sticky="ew", pady=(4, 14), padx=(0, 8)
+        )
+        ttk.Button(frame, text="Browse…", command=self.choose_cmj_reference).grid(row=7, column=1, pady=(4, 14))
+
         self.create_button = ttk.Button(frame, text="Create report", command=self.create_report)
-        self.create_button.grid(row=6, column=0, columnspan=2, sticky="ew", ipady=5)
+        self.create_button.grid(row=8, column=0, columnspan=2, sticky="ew", ipady=5)
 
         ttk.Label(frame, textvariable=self.status_var, foreground="#53565a", wraplength=500).grid(
-            row=7, column=0, columnspan=2, sticky="w", pady=(14, 0)
+            row=9, column=0, columnspan=2, sticky="w", pady=(14, 0)
         )
 
         subject_entry.focus_set()
@@ -89,6 +96,13 @@ class JumputilsApp:
         selected = filedialog.askdirectory(title="Select measurement folder", initialdir=str(initial))
         if selected:
             self.folder_var.set(selected)
+
+    def choose_cmj_reference(self) -> None:
+        current = Path(self.cmj_reference_var.get().strip() or PROJECT_DIR)
+        selected = filedialog.askdirectory(title="Select CMJ reference folder",
+                                           initialdir=str(current if current.is_dir() else PROJECT_DIR))
+        if selected:
+            self.cmj_reference_var.set(selected)
 
     def create_report(self) -> None:
         if self.create_button.instate(["disabled"]):
@@ -132,6 +146,9 @@ class JumputilsApp:
         ]
         if cmj_selected:
             command.extend(["--cmj-report", "performance", "--cmj-force-source", "csv"])
+            reference = self.cmj_reference_var.get().strip()
+            if reference:
+                command.extend(["--cmj-reference", reference])
 
         self.create_button.configure(state="disabled")
         self.status_var.set("Creating report… This may take a moment.")

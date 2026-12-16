@@ -21,6 +21,7 @@ class CMJSignals:
     event_vertical_force_n: np.ndarray | None = None  # optional raw CSV signal
     event_time_s: np.ndarray | None = None
     side_vertical_force_n: dict[str, np.ndarray] = field(default_factory=dict)
+    coverage_vertical_force_n: np.ndarray | None = None  # all recorded plates for flight timing
 
 
 @dataclass

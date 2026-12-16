@@ -21,11 +21,19 @@ PERFORMANCE = [
     ('Braking net impulse (N·s)', 'braking_impulse_ns', 1, 1),
     ('Propulsive net impulse (N·s)', 'propulsive_impulse_ns', 1, 1),
     ('Peak vertical force (N)', 'peak_vertical_force_n', 1, 0),
-    ('Peak vertical force (N/kg)', 'peak_vertical_force_n_kg', 1, 1),
+    ('Peak vertical force (× body weight)', 'peak_vertical_force_bw', 1, 2),
     ('Countermovement depth (cm)', 'countermovement_depth_m', 100, 1),
     ('Braking time (ms)', 'braking_time_s', 1000, 0),
     ('Propulsion time (ms)', 'propulsion_time_s', 1000, 0),
     ('Peak downward COM velocity (m/s)', 'peak_downward_velocity_m_s', 1, 2),
+]
+FLIGHT_PERFORMANCE = [
+    ('Flight time (ms)', 'flight_time_s', 1000, 0),
+    ('Jump height from flight time (cm)', 'flight_time_jump_height_m', 100, 1),
+]
+POWER_PERFORMANCE = [
+    ('Peak propulsive power (W)', 'peak_propulsive_power_w', 1, 0),
+    ('Peak propulsive power (W/kg)', 'peak_propulsive_power_w_kg', 1, 1),
 ]
 
 REFERENCES = [

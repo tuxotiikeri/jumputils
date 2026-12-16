@@ -6,6 +6,7 @@ No inverse dynamics are fabricated when exported joint moments are absent.
 """
 
 from pathlib import Path
+import re
 import ezc3d
 import numpy as np
 
@@ -55,7 +56,6 @@ def csv_point_offset(path: Path, fs: float, point_rate: float, first_frame: int,
 
 def validate_csv_force_units(path, cfg):
     """The shared DJ parser assumes Newtons; CMJ validates its integration units."""
-    import re
     rows = _read_csv_rows(path)
     header = _find_nexus_csv_header(rows)
     groups = _fill_group_labels(rows[header-1], len(rows[header]))
@@ -105,6 +105,7 @@ def read_cmj_trial(path: Path, cfg: Config) -> CMJSignals:
     use_csv = source == 'csv' or (source == 'auto' and csv_path.is_file())
     event_total = None
     event_time = None
+    coverage = None
     if use_csv:
         validate_csv_force_units(csv_path, cfg)
         fs, time, forces = read_raw_force_csv(csv_path, cfg)
@@ -115,6 +116,10 @@ def read_cmj_trial(path: Path, cfg: Config) -> CMJSignals:
         source_text = str(csv_path)
         provenance['synchronization'] = 'CSV Frame/Sub Frame aligned to C3D first_frame; no guessed offset'
         event_total = sum(force[:, vertical] * (-1 if np.nanpercentile(-force[:, vertical], 99.5) > np.nanpercentile(force[:, vertical], 99.5) else 1) for force in forces.values())
+        rows = _read_csv_rows(csv_path)
+        header = _find_nexus_csv_header(rows)
+        coverage, provenance['flight_time_source'] = coverage_force(
+            rows, header, csv_samples(rows, header), cfg.vertical_axis)
     else:
         if source not in {'auto', 'c3d'}:
             raise ValueError(f'Unknown CMJ force source: {source}')
@@ -246,7 +251,44 @@ def read_cmj_trial(path: Path, cfg: Config) -> CMJSignals:
     provenance['force_rate_hz'] = str(c3d_fs)
     provenance['kinematics_source'] = str(path)
     return CMJSignals(path.stem, path, c3d_time, total, point_time, angles, moments,
-                      mass, source_text, provenance, warnings, event_total, event_time, side_forces)
+                      mass, source_text, provenance, warnings, event_total, event_time, side_forces,
+                      coverage_vertical_force_n=coverage)
+
+
+def csv_samples(rows, header):
+    return [row for row in rows[header+1:] if len(row) >= 2
+            and _parse_float_cell(row[0]) is not None and _parse_float_cell(row[1]) is not None]
+
+
+def coverage_force(rows, header, samples, vertical_axis):
+    """Prefer Nexus Combined Force and otherwise sum the recorded plate channels."""
+    groups = _fill_group_labels(rows[header - 1], len(rows[header]))
+    units = rows[header + 1]
+    plates = {}
+    combined = None
+    for i, channel in enumerate(rows[header]):
+        if channel.strip() != 'F' + vertical_axis:
+            continue
+        is_newtons = i < len(units) and units[i].strip().lower() == 'n'
+        if groups[i].casefold() == 'combined force' and is_newtons:
+            combined = i
+        match = re.fullmatch(r'\s*(\d+)\s*-\s*Force\s*', groups[i], re.IGNORECASE)
+        if match:
+            plates[int(match[1])] = i if is_newtons else None
+
+    def values(column):
+        return np.asarray([_parse_float_cell(row[column]) if column < len(row) else None
+                           for row in samples], dtype=float)
+
+    if combined is not None:
+        force = values(combined)
+        if np.isfinite(force).all():
+            return force, 'Nexus Combined Force'
+    if plates and all(column is not None for column in plates.values()):
+        force = sum(values(column) for column in plates.values())
+        if np.isfinite(force).all():
+            return force, 'Sum of recorded force plates ' + ', '.join(map(str, sorted(plates)))
+    return None, 'Unavailable: missing or invalid combined vertical force'
 
 
 def read_cmj_csv(path: Path, cfg: Config) -> CMJSignals:
@@ -257,9 +299,8 @@ def read_cmj_csv(path: Path, cfg: Config) -> CMJSignals:
     fs, time, forces = read_raw_force_csv(path, cfg)
     rows = _read_csv_rows(path)
     header = _find_nexus_csv_header(rows)
-    frames = [(float(row[0]), float(row[1])) for row in rows[header+1:]
-              if len(row) >= 2 and _parse_float_cell(row[0]) is not None
-              and _parse_float_cell(row[1]) is not None]
+    samples = csv_samples(rows, header)
+    frames = [(float(row[0]), float(row[1])) for row in samples]
     frame, subframe = np.asarray(frames, float).T
     samples_per_frame = int(np.max(subframe))+1
     sample_index = frame*samples_per_frame+subframe
@@ -268,9 +309,12 @@ def read_cmj_csv(path: Path, cfg: Config) -> CMJSignals:
     vertical = AXIS_INDEX[cfg.vertical_axis]
     total = sum(force[:, vertical] for force in forces.values())
     source = f'{path} raw CSV'
+    coverage, flight_source = coverage_force(rows, header, samples, cfg.vertical_axis)
     return CMJSignals(path.stem, path, time, total, np.empty(0),
                       metadata_mass_kg=cfg.body_mass_override, force_source=source,
                       provenance={'force_source': source, 'force_rate_hz': str(fs),
-                                  'synchronization': 'Single CSV clock; force-only recording'},
+                                  'synchronization': 'Single CSV clock; force-only recording',
+                                  'flight_time_source': flight_source},
                       event_vertical_force_n=total.copy(), event_time_s=time.copy(),
-                      side_vertical_force_n={side: force[:, vertical].copy() for side, force in forces.items()})
+                      side_vertical_force_n={side: force[:, vertical].copy() for side, force in forces.items()},
+                      coverage_vertical_force_n=coverage)

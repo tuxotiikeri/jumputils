@@ -20,7 +20,8 @@ def _finite_json(value):
     return value
 
 
-def write_cmj_report(results, cfg, output: Path, errors=(), report_mode='both', measurement_date=None):
+def write_cmj_report(results, cfg, output: Path, errors=(), report_mode='both', measurement_date=None,
+                     reference=None):
     """One report per folder; stable trial_id disambiguates duplicate basenames."""
     ensure_parent(output)
     export_dir = supplementary_dir(output)
@@ -86,10 +87,10 @@ def write_cmj_report(results, cfg, output: Path, errors=(), report_mode='both', 
                                                        measurement_date=measurement_date,
                                                        download_base=output.parent), encoding='utf-8')
     if report_mode in {'both', 'performance'}:
-        write_performance_pdf(results, cfg, pdf_path, measurement_date)
+        write_performance_pdf(results, cfg, pdf_path, measurement_date, reference)
         html_path.write_text(render_performance_html(results, cfg, pdf_path,
                                                       extended_path if include_extended else None,
-                                                      measurement_date), encoding='utf-8')
+                                                      measurement_date, reference), encoding='utf-8')
         exports.append(('CMJ performance PDF', pdf_path))
     elif include_extended:
         html_path.write_text(extended_path.read_text(encoding='utf-8'), encoding='utf-8')

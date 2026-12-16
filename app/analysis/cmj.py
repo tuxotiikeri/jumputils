@@ -60,6 +60,23 @@ def integral(time, values, start, end, sign=None):
     return float(np.trapezoid(y, t))
 
 
+def body_weight_n(result):
+    return result.metrics['quiet_standing_force_n'] - result.metrics['force_offset_n']
+
+
+def force_in_body_weights(result):
+    return result.curves['force_n'] / body_weight_n(result)
+
+
+def side_peak_vertical_forces(result):
+    return {
+        side: float(np.max(window(result.force_time_s, result.curves[key],
+                                  result.events['onset'], result.events['takeoff'])[1]))
+        for side, key in [('left', 'force_l_n'), ('right', 'force_r_n')]
+        if key in result.curves
+    }
+
+
 def first_run(mask, count, start=0):
     edges = np.diff(np.r_[False, np.asarray(mask, bool), False].astype(int))
     for a, b in zip(np.flatnonzero(edges == 1), np.flatnonzero(edges == -1)):
@@ -190,6 +207,30 @@ records. No quiet window means no valid force-derived CMJ result.
     raise ValueError('No stable quiet-standing baseline before unweighting; inspect the record or set --cmj-baseline-start')
 
 
+def coverage_flight_events(time, raw, events, cfg):
+    """Time the flight associated with this CMJ across the recorded plates."""
+    if raw is None or raw.shape != time.shape or not np.isfinite(raw).all():
+        return {}, 'All-plate vertical force unavailable'
+    dt = float(np.median(np.diff(time)))
+    standing = (time >= events['baseline_start']) & (time < events['baseline_end'])
+    standing_force = float(np.mean(raw[standing]))
+    if abs(standing_force) <= 100:
+        return {}, 'All-plate force has no loaded standing interval'
+    force = raw * np.sign(standing_force)
+    airborne = max(2, round(cfg.cmj.flight_hold_s / dt))
+    start = int(np.searchsorted(time, events['com_bottom']))
+    takeoff = first_run(force < cfg.threshold_n, airborne, start)
+    if takeoff is None or takeoff == start:
+        return {}, 'No all-plate take-off crossing after COM bottom'
+    lift = crossing(time, force, takeoff, cfg.threshold_n)
+    if abs(lift - events['takeoff']) > cfg.cmj.flight_hold_s:
+        return {}, 'All-plate take-off does not match the detected CMJ'
+    landing = first_run(force >= cfg.threshold_n, max(2, round(.02/dt)), takeoff + airborne)
+    if landing is None:
+        return {'flight_takeoff': lift}, 'No sustained contact on the recorded plates after take-off'
+    return {'flight_takeoff': lift, 'flight_landing': crossing(time, force, landing, cfg.threshold_n)}, ''
+
+
 def process_cmj_trial(signals: CMJSignals, cfg: Config) -> CMJResult:
     c = cfg.cmj
     t = np.asarray(signals.force_time_s, dtype=float)
@@ -298,6 +339,10 @@ def process_cmj_trial(signals: CMJSignals, cfg: Config) -> CMJResult:
         warnings.append('Landing was not detected on the selected plates; take-off velocity height remains available.')
     phase_t, phase_f = window(t, f, onset, takeoff)
     peak_i = int(np.argmax(phase_f))
+    prop_t, prop_f = window(t, f, bottom, takeoff)
+    prop_v = np.interp(prop_t, t, v)
+    prop_v[0], prop_v[-1] = 0., takeoff_velocity
+    peak_power = float(np.max(prop_f * prop_v))
     metrics = {
         'body_mass_kg': mass, 'quiet_standing_force_n': mean_force, 'baseline_sd_n': sd,
         'event_baseline_force_n': event_mean,
@@ -312,6 +357,9 @@ def process_cmj_trial(signals: CMJSignals, cfg: Config) -> CMJResult:
         'peak_downward_velocity_m_s': velocity_at(t, acceleration, v, braking_start),
         'peak_vertical_force_n': float(phase_f[peak_i]),
         'peak_vertical_force_n_kg': float(phase_f[peak_i]/mass),
+        'peak_vertical_force_bw': float(phase_f[peak_i]/bw),
+        'peak_propulsive_power_w': peak_power,
+        'peak_propulsive_power_w_kg': peak_power / mass,
         'peak_force_timing_ms': float((phase_t[peak_i]-bottom)*1000),
     }
     for a, b in [(0, 25), (25, 50), (50, 75), (75, 100)]:
@@ -319,6 +367,14 @@ def process_cmj_trial(signals: CMJSignals, cfg: Config) -> CMJResult:
               - velocity_at(t, acceleration, v, bottom+duration*a/100))
         metrics[f'velocity_gain_{a}_{b}_m_s'] = dv
         metrics[f'velocity_gain_{a}_{b}_pct'] = dv/takeoff_velocity*100
+    if 'flight_time_source' in signals.provenance:
+        flight_events, reason = coverage_flight_events(event_t, signals.coverage_vertical_force_n, events, cfg)
+        events.update(flight_events)
+        flight_time = (flight_events['flight_landing'] - flight_events['flight_takeoff']
+                       if 'flight_landing' in flight_events else float('nan'))
+        metrics.update(flight_time_s=flight_time, flight_time_jump_height_m=c.gravity * flight_time**2 / 8)
+        if reason:
+            warnings.append(f'Flight-time estimate unavailable: {reason}.')
 
     pt = np.asarray(signals.point_time_s, dtype=float)
     angles, omega, moments, powers = {}, {}, {}, {}
@@ -411,13 +467,21 @@ def process_cmj_trial(signals: CMJSignals, cfg: Config) -> CMJResult:
     provenance['point_rate_hz'] = f'{1/np.median(np.diff(pt)):g}' if len(pt) >= 2 else 'unavailable'
     side_curves = {}
     if signals.side_vertical_force_n:
-        # Split the total baseline correction equally: no per-leg body-weight
-        # estimate is available. The plotted side forces sum to combined GRF.
+        # Split the total calibration offset across the selected plates as for
+        # combined GRF. Impulse uses each plate's own measured standing load.
+        plate_offset = offset / len(signals.side_vertical_force_n)
         for side, force in signals.side_vertical_force_n.items():
             values = np.asarray(force, float)
             if values.shape != integration_raw.shape or not np.isfinite(values).all():
                 raise ValueError(f'{side} force must be finite on the COM force grid')
-            side_curves[f'force_{side.lower()}_n'] = lowpass(values-offset/len(signals.side_vertical_force_n), t, c.force_filter_hz)
+            corrected = lowpass(values-plate_offset, t, c.force_filter_hz)
+            side_curves[f'force_{side.lower()}_n'] = corrected
+            if side in ('L', 'R'):
+                limb = 'left' if side == 'L' else 'right'
+                standing_load = float(np.mean(values[baseline])) - plate_offset
+                net = corrected - standing_load
+                metrics[f'{limb}_braking_impulse_ns'] = integral(t, net, braking_start, bottom)
+                metrics[f'{limb}_propulsive_impulse_ns'] = integral(t, net, bottom, takeoff)
     waveform = waveform_profile(t, f, bottom, takeoff, bw, cfg)
     waveform['braking_propulsion_peak_times_s'] = force_peak_times(t, f, braking_start, takeoff, bw, cfg)
     return CMJResult(signals.trial_name, signals.source_path, events, metrics, t,
