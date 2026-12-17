@@ -43,13 +43,15 @@ CARDS = (
     ('Countermovement depth', (('countermovement_depth_m', 'cm'),)),
 )
 OVERVIEW_NOTES = (
-    ('Jump height', 'How far you rise after take-off. The push-off impulse gives your take-off speed, so landing technique does not change this result.'),
+    ('Jump height', 'Calculated from the propulsive (push-off) impulse, which gives the take-off speed for the jump.'),
     ('Peak vertical force', 'The highest upward force measured by the plates before you leave the ground.'),
-    ('Countermovement depth', 'How far your centre of mass drops from standing to the bottom of the dip.'),
+    ('Peak vertical force (BW)', 'Peak force relative to body weight, so people of different body weights can be compared.'),
+    ('Countermovement depth', 'How far your center of mass (CoM) drops from standing to the bottom of the dip.'),
+    ('Braking impulse', 'How much the net force slows your descent, from its fastest point to the bottom of the dip.'),
+    ('Propulsive impulse', 'How much net upward force you produce over the push-off, from the bottom of the dip to take-off.'),
 )
-IMPULSE_NOTE = ('Braking impulse describes how much the net force slows the downward motion. '
-                'Propulsive impulse describes how much the net force builds upward speed.')
-FLIGHT_NOTE = 'The flight-time estimate can be higher if you land with your knees bent more deeply than at take-off.'
+FLIGHT_NOTE = 'The flight-time method can overestimate your jump height if you land with your knees bent.'
+METADATA_ACCENT = '#a4a8ad'
 PHASE_ART = Path(__file__).with_name('assets') / 'cmj_phases.png'
 PHASE_CROP_TOP, PHASE_CROP_BOTTOM = .16, .13
 BEST_JUMP_COLUMNS = ('Best jump', 'Left', 'Right', 'Combined')
@@ -110,8 +112,8 @@ def best_jump_rows(result):
     peaks = [sides.get('left', np.nan), sides.get('right', np.nan), result.metrics['peak_vertical_force_n']]
     weight = body_weight_n(result)
     rows = [
-        ['Peak force (N)', *(fmt_num(peak, 0) for peak in peaks)],
-        ['Peak force (× body weight)', *(fmt_num(peak/weight, 2) for peak in peaks)],
+        ['Peak vertical force (N)', *(fmt_num(peak, 0) for peak in peaks)],
+        ['Peak vertical force (× body weight)', *(fmt_num(peak/weight, 2) for peak in peaks)],
     ]
     for label, key in [('Braking net impulse (N·s)', 'braking_impulse_ns'),
                        ('Propulsive net impulse (N·s)', 'propulsive_impulse_ns')]:
@@ -156,7 +158,8 @@ def draw_timeline_poses(ax, result, duration_ms):
     edges = np.linspace(0, width, 5, dtype=int)
     onset, bottom, takeoff = (result.events[key] for key in ('onset', 'com_bottom', 'takeoff'))
     deepest_ms = (bottom-onset)*1000
-    poses = [(0, 0., 'Start'), (1, deepest_ms, 'Bottom of dip'), (3, 1.06*duration_ms, 'Just airborne')]
+    poses = [(0, 0., 'Start'), (1, deepest_ms, 'Countermovement max depth'),
+             (3, 1.06*duration_ms, 'Toe-off')]
     min_gap = min(np.diff([stamp for _, stamp, _ in poses]))
     zoom = min(.122, .72*min_gap/duration_ms)
     for i, stamp, label in poses:
@@ -201,7 +204,7 @@ def performance_force_figure(results):
         # Keep the existing detector's plateau midpoint when it matches the maximum.
         if len(peaks) and np.isclose(max(peak_forces), max(force)):
             main_time = peaks[int(np.argmax(peak_forces))]
-        landmarks = [(main_time, 'Peak force', (0, 14))]
+        landmarks = [(main_time, 'Peak vertical force', (0, 14))]
         other = next((stamp for stamp in peaks if not np.isclose(stamp, main_time)), None)
         if other is not None:
             label = 'First force peak' if other < main_time else 'Second force peak'
@@ -262,12 +265,12 @@ def braking_propulsion_figure(results, reference=None):
 
 
 
-def draw_card(canvas, x, y, width, height):
-    """Rounded orange cap follows the curved white inset down both shoulders."""
+def draw_card(canvas, x, y, width, height, accent=METROPOLIA_ORANGE, border='#ececec'):
+    """Draw a rounded card with a colored top edge."""
     canvas.saveState()
-    canvas.setStrokeColor(HexColor('#ececec'))
+    canvas.setStrokeColor(HexColor(border))
     canvas.setLineWidth(.65)
-    canvas.setFillColor(HexColor(METROPOLIA_ORANGE))
+    canvas.setFillColor(HexColor(accent))
     canvas.roundRect(x, y, width, height, 11, fill=1, stroke=1)
     canvas.setFillColor(HexColor('#ffffff'))
     canvas.roundRect(x, y, width, height-3.4, 11, fill=1, stroke=0)
@@ -276,7 +279,7 @@ def draw_card(canvas, x, y, width, height):
 
 
 def report_notes(results):
-    return [*([FLIGHT_NOTE] if any('flight_time_s' in r.metrics for r in results) else []), IMPULSE_NOTE]
+    return [FLIGHT_NOTE] if any('flight_time_s' in r.metrics for r in results) else []
 
 
 def draw_figure(canvas, fig, x, top, width, max_height):
@@ -327,16 +330,17 @@ def write_performance_pdf(results, cfg, path, measurement_date=None, reference=N
     canvas.drawString(margin, height-148, subject)
     meta = '<br/>'.join('<b>'+escape(label)+'</b> '+escape(value)
                         for label, value in athlete_metadata(results, cfg, measurement_date))
-    paragraph = Paragraph(meta, ParagraphStyle('meta', parent=body, fontSize=8.5, leading=12,
-                                               alignment=TA_RIGHT))
-    meta_width = 170
-    _, meta_height = paragraph.wrap(meta_width, 100)
-    paragraph.drawOn(canvas, width-margin-meta_width, height-105-meta_height)
-
     card_y, card_w = height-287, (available-24)/3
+    card_height = 113
+    meta_x, meta_y = width-margin-card_w, height-162
+    draw_card(canvas, meta_x, meta_y, card_w, card_height, METADATA_ACCENT, '#cdd0d3')
+    paragraph = Paragraph(meta, ParagraphStyle('meta', parent=body, fontSize=8.5, leading=13))
+    _, meta_height = paragraph.wrap(card_w-24, card_height-24)
+    paragraph.drawOn(canvas, meta_x+12, meta_y+(card_height-meta_height)/2)
+
     for i, (label, values, reference_text) in enumerate(card_values(results, reference)):
         x = margin+i*(card_w+12)
-        draw_card(canvas, x, card_y, card_w, 113)
+        draw_card(canvas, x, card_y, card_w, card_height)
         canvas.setFillColor(grey)
         canvas.setFont('JumputilsSans-Bold', 10)
         canvas.drawString(x+12, card_y+89, label)
@@ -456,7 +460,9 @@ def render_performance_html(results, cfg, pdf_path, extended_path=None, measurem
     body{{font-family:Arial,Helvetica,sans-serif;color:{METROPOLIA_DARK};margin:0}}main{{max-width:980px;padding:28px;margin:auto}}
     .bar{{height:10px;border-radius:9px;background:{METROPOLIA_ORANGE}}}.header{{display:flex;justify-content:space-between;gap:24px;margin:24px 0}}
     .wordmark{{margin:0;font-size:2rem;font-weight:700;letter-spacing:-.02em}}.wordmark span{{color:{METROPOLIA_ORANGE}}}
-    .meta{{font-size:.88rem;text-align:right;line-height:1.75;min-width:195px}}
+    .meta{{box-sizing:border-box;font-size:.88rem;line-height:1.65;min-width:195px;
+    width:calc((100% - 24px)/3);padding:16px;border:1px solid #cdd0d3;border-top:4px solid {METADATA_ACCENT};
+    border-radius:16px;align-self:flex-start}}
     .cards{{display:grid;grid-template-columns:repeat(3,1fr);gap:12px}}
     .metric-card{{border:1px solid #eee;border-top:4px solid {METROPOLIA_ORANGE};border-radius:16px;padding:16px}}
     .metric-value{{font-weight:bold;font-size:1.45rem;margin:10px 0}}.metric-value+.metric-value{{font-size:1.12rem}}

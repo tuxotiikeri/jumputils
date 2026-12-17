@@ -107,15 +107,17 @@ class CMJPerformanceTests(unittest.TestCase):
                 self.assertAlmostEqual(line.get_xdata()[-1], duration_ms)
             np.testing.assert_allclose([pose.xy[0] for pose in timeline.artists],
                                        [0, (bottom-onset)*1000, duration_ms*1.06])
+            self.assertIn('Countermovement max depth', timeline.texts[1].get_text())
+            self.assertEqual(timeline.texts[-1].get_text(), 'Toe-off')
             self.assertFalse(any(line.get_visible() for line in full.get_xgridlines()+full.get_ygridlines()))
             text = ' '.join(label.get_text() for label in full.texts)
-            self.assertIn('Peak force', text)
+            self.assertIn('Peak vertical force', text)
             self.assertIn('Unweighting', text)
             self.assertNotIn('Landing', text)
             self.assertLess(full.get_position().height * fig.get_figheight()
                             / (full.get_position().width * fig.get_figwidth()), .45)
             overview = best_jump_rows(r)
-            self.assertEqual(overview[0], ['Peak force (N)', '668', '817', '1485'])
+            self.assertEqual(overview[0], ['Peak vertical force (N)', '668', '817', '1485'])
             self.assertEqual([row[0] for row in overview[2:]],
                              ['Braking net impulse (N·s)', 'Propulsive net impulse (N·s)'])
             for key in ('braking_impulse_ns', 'propulsive_impulse_ns'):
