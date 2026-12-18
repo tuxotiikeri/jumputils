@@ -35,3 +35,4 @@ class Config:
     filter_order: int = 4
     body_mass_override: Optional[float] = None
     cmj: CMJConfig = field(default_factory=CMJConfig)
+    dropjump_comparison: bool = False

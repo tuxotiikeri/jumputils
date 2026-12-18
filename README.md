@@ -54,6 +54,12 @@ Polut ratkaistaan suhteessa repositorion sijaintiin. Projekti toimii siksi esime
 
 Valitse mittauskansio, kirjoita mitattavan nimi ja valitse **CMJ**, **DJ/SDJ** tai molemmat. Oletuksena molemmat ovat valittuina. **Create report** käsittelee kansiosta löytyvät valitut suoritustyypit ja ilmoittaa, jos jokin valittu tyyppi puuttuu. CMJ:n perusraportti avautuu PDF:nä, DJ/SDJ HTML:nä. HTML- ja PDF-raportit tallennetaan `reports`-kansioon. CSV- ja JSON-viennit ovat erillään kansiossa `reports/supplementary analysis/RAPORTIN_NIMI/`.
 
+**Vertailuryhmä**-valikossa TEKLI:n kaikki, naiset ja miehet koskevat DJ30- ja SDJ30-raportteja. Valinta **CMJ FemACL** käyttää alustavaa 13 tutkittavan CMJ-ryhmäviitettä. Valikosta voi valita myös oman CMJ-viitekansion. Kutakin raporttityyppiä voi edelleen muodostaa ilman viitettä.
+
+DJ30/SDJ30-kuvaajissa viite on vaaleanharmaa ±1 SD -alue. Taulukossa viitteen keskiarvo ja SD näkyvät yhdessä sarakkeessa. Hyppykorkeuden, kontaktiajan ja RSI:n palkkikuvaajissa harmaa alue on ±1 SD ja viiva tutkittavakohtaisista arvoista laskettu ryhmämediaani. 15 cm:n SDJ käyttää omaa raporttiosiota. Nivelmomentteihin ja -tehoihin tarvitaan yhteensopivat Theia JCS_PY -kanavat. Jos mitattu kanava puuttuu, kyseinen paneeli näyttää pelkän viitealueen. Viite on muodostettu Axiom 2025.1.6 -mallilla.
+
+Viiteaineistojen ryhmätason CSV- ja metatietotiedostot tulevat sovelluksen mukana kansioissa `data/references/dropjump` ja `data/references/cmj_femacl`. Komentorivillä käytetään `--dj-reference-group all|women|men` tai `--cmj-reference <kansio>`. TEKLI-viitteen sijainnin voi vaihtaa valinnalla `--dj-reference-dir <kansio>`.
+
 Valitun kansion alikansiot tutkitaan automaattisesti. C3D- ja raakavoima-CSV-tiedostoilla tulee olla sama nimi, esimerkiksi `DJ_1.c3d` ja `DJ_1.csv`.
 
 ## Kehittäminen

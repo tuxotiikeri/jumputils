@@ -102,6 +102,10 @@ def infer_euler_from_transforms(parent_tf: np.ndarray, child_tf: np.ndarray, ord
     return rel * signs[None, :]
 
 def read_c3d_trial(path: Path, trial_type: str, cfg: Config) -> TrialSignals:
+    from app.protocols.sdj import TRIAL_SDJ30_L, TRIAL_SDJ30_R
+    from app.protocols.dj import TRIAL_DJ
+
+    compare = cfg.dropjump_comparison and trial_type in {TRIAL_DJ, TRIAL_SDJ30_L, TRIAL_SDJ30_R}
     c3d_obj = ezc3d.c3d(str(path))
     point_rate_hz = float(c3d_obj['header']['points']['frame_rate'])
     force_rate_hz = float(c3d_obj['header']['analogs']['frame_rate'])
@@ -125,6 +129,11 @@ def read_c3d_trial(path: Path, trial_type: str, cfg: Config) -> TrialSignals:
         'L_Ankle': ['LAnkleAngles', 'LeftAnkleAngles_Theia', 'LAnkleAngles_Theia', 'LeftAnkleAngles'],
         'R_Ankle': ['RAnkleAngles', 'RightAnkleAngles_Theia', 'RAnkleAngles_Theia', 'RightAnkleAngles'],
     }
+    if compare:
+        for side, prefix in (('L', 'Left'), ('R', 'Right')):
+            for joint in ('Hip', 'Knee', 'Ankle'):
+                key = f'{side}_{joint}'
+                direct_angle_candidates[key].insert(0, f'{prefix}{joint}Angles_Theia')
     for metric, candidates in direct_angle_candidates.items():
         hit = find_matching_label(point_labels, candidates)
         if hit is not None:
@@ -178,7 +187,40 @@ def read_c3d_trial(path: Path, trial_type: str, cfg: Config) -> TrialSignals:
         ],
     }
     available_moment_labels = [label for label in point_labels if 'moment' in label.lower()]
-    for metric, candidates in moment_candidates.items():
+    # Match the normalized JCS fields exactly after removing the Nexus subject prefix.
+    channels = {label.rsplit(':', 1)[-1].casefold(): label for label in point_labels}
+    jcs_moments = {}
+    for key in moment_candidates:
+        base = key.replace('_', '').casefold() + 'moment_jcs_py'
+        hit = channels.get(base) or channels.get(f'{base}_normalized')
+        if hit:
+            jcs_moments[key] = get_c3d_point_series(c3d_obj, hit) / 1000.
+    if compare:
+        moments.update(jcs_moments)
+
+    joint_powers = {}
+    power_inputs = {key: values for key, values in jcs_moments.items() if not key.endswith('_Hip')}
+    if power_inputs:
+        from app.analysis.jcs_power import reconstruct_power
+
+        rotations = {}
+        for segment in ('l_thigh', 'l_shank', 'l_foot', 'r_thigh', 'r_shank', 'r_foot'):
+            label = find_matching_label(rot_labels, [f'{segment}_4X4'])
+            if label:
+                rotation = get_c3d_rotation_series(c3d_obj, label)[:, :3, :3].copy()
+                finite = np.isfinite(rotation).all(axis=(1, 2))
+                rotation[~finite] = 0.
+                rotation[~np.isclose(np.linalg.det(rotation), 1., atol=.02)] = np.nan
+                rotations[segment] = rotation
+        for key, moment in power_inputs.items():
+            side, joint = key.lower().split('_')
+            parent, child = ('thigh', 'shank') if joint == 'knee' else ('shank', 'foot')
+            parent, child = f'{side}_{parent}', f'{side}_{child}'
+            if parent in rotations and child in rotations:
+                joint_powers[key] = reconstruct_power(
+                    key, moment, rotations[parent], rotations[child], point_rate_hz)
+
+    for metric, candidates in ({} if compare else moment_candidates).items():
         hit = find_matching_label(point_labels, candidates)
         if hit is not None:
             # These C3D files store moments as Nmm/kg. Convert to Nm/kg.
@@ -228,4 +270,5 @@ def read_c3d_trial(path: Path, trial_type: str, cfg: Config) -> TrialSignals:
         raw_force_rate_hz=raw_force_rate_hz,
         raw_csv_path=raw_csv_path,
         warnings=warnings,
+        joint_powers=joint_powers,
     )

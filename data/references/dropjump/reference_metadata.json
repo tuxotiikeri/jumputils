@@ -1,0 +1,284 @@
+{
+  "schema_version": 1,
+  "project": "TEKLI / Metropolia Movement Laboratory",
+  "activity_folder": "dropjump",
+  "groups": [
+    {
+      "dataset_id": "tekli_axiom_dj30_all",
+      "test_type": "DJ30",
+      "limb_role": "pooled",
+      "subgroup": "all",
+      "n": 24,
+      "kinetic_limb_contacts": 132,
+      "trials": 71,
+      "limb_contacts": 141
+    },
+    {
+      "dataset_id": "tekli_axiom_dj30_women",
+      "test_type": "DJ30",
+      "limb_role": "pooled",
+      "subgroup": "women",
+      "n": 12,
+      "kinetic_limb_contacts": 70,
+      "trials": 37,
+      "limb_contacts": 74
+    },
+    {
+      "dataset_id": "tekli_axiom_dj30_men",
+      "test_type": "DJ30",
+      "limb_role": "pooled",
+      "subgroup": "men",
+      "n": 12,
+      "kinetic_limb_contacts": 62,
+      "trials": 34,
+      "limb_contacts": 67
+    },
+    {
+      "dataset_id": "tekli_axiom_sdj30_all",
+      "test_type": "SDJ30",
+      "limb_role": "pooled",
+      "subgroup": "all",
+      "n": 24,
+      "kinetic_limb_contacts": 143,
+      "trials": 143,
+      "limb_contacts": 143
+    },
+    {
+      "dataset_id": "tekli_axiom_sdj30_women",
+      "test_type": "SDJ30",
+      "limb_role": "pooled",
+      "subgroup": "women",
+      "n": 12,
+      "kinetic_limb_contacts": 70,
+      "trials": 70,
+      "limb_contacts": 70
+    },
+    {
+      "dataset_id": "tekli_axiom_sdj30_men",
+      "test_type": "SDJ30",
+      "limb_role": "pooled",
+      "subgroup": "men",
+      "n": 12,
+      "kinetic_limb_contacts": 73,
+      "trials": 73,
+      "limb_contacts": 73
+    }
+  ],
+  "test_protocol": {
+    "DJ30": {
+      "height_cm": 30,
+      "legs": "bilateral",
+      "TEKLI_export_pattern": "DJ_<number>"
+    },
+    "SDJ30": {
+      "height_cm": 30,
+      "legs": "unilateral",
+      "TEKLI_export_pattern": "SDJ_<L|R>_<number>"
+    },
+    "height_source": "TEKLI project manuscript v13, protocol description (30 cm).",
+    "app_mapping": "DJ -> DJ30; SDJ30_L and SDJ30_R -> SDJ30. In jumputils, SDJ_L/R identifies the separate 15 cm protocol. Map these TEKLI exports by documented height, independently of their filename pattern."
+  },
+  "model": {
+    "name": "Theia3D Axiom",
+    "version": "2025.1.6",
+    "version_evidence": "TEKLI C3D version audit, one C3D per participant (24/24), and manuscript v13.",
+    "application_to_2026": "Provisional. Model-dependent segment poses, joint centres, angle offsets and kinetic amplitudes may differ. These distributions contain Axiom data only; cross-version agreement and the resulting reference-band coverage have not been established."
+  },
+  "population": {
+    "description": "24 healthy adults from the November processed Axiom jump cohort, 12 women and 12 men.",
+    "background_source": "TEKLI study background information.",
+    "sample_rule": "Use the accepted Theia contact rows of the latest processing outputs. Keep left- and right-limb observations separately until participant aggregation. QC exclusions apply only to affected outputs.",
+    "sex_field": "sukupuoli",
+    "mass_field": "paino_kg",
+    "visit_rule": "Nexus Trial.enf CREATIONDATEANDTIME calendar date. One source visit per subject and test was found."
+  },
+  "provenance": {
+    "processed_root": "TEKLI DJ, SDJ and FH processing outputs, November 2026.",
+    "nexus_csv_root": "TEKLI Axiom Nexus exports.",
+    "processed_contact_metrics": {
+      "DJ30": "DJ/phase_metrics.csv",
+      "SDJ30": "SDJ/all_models_phase_metrics.csv"
+    },
+    "filtering": "Existing Nexus 15 Hz fourth-order zero-lag Butterworth on force and Theia pose inputs, documented by the project. Theia video acquisition 150 Hz, Nexus model output grid 300 Hz, analog 1200 Hz. No additional filtering.",
+    "jump_metrics_implementation": "app/analysis/jump_metrics.py",
+    "joint_kinetics_reference": [
+      "1_PROCESS_DJ.ipynb",
+      "1_PROCESS_SDJ.ipynb",
+      "theia_jcs_pipeline/METHODS.md"
+    ]
+  },
+  "time_and_contact": {
+    "curve_grid": "101 points: integer percent 0 through 100 inclusive; linear interpolation of each native contact.",
+    "DJ30_limb": "Existing reviewed TEKLI per-limb initial contact and toe-off from DJ events.csv. Curves and joint work use the individual limb contact.",
+    "DJ30_whole_jump": "Earliest foot contact to latest foot off across the two reviewed limb windows. Sum physical forces from FP4 and FP3 when a whole-body force is required. Each whole-jump result enters once per trial.",
+    "SDJ30": "First complete rebound on the active plate per TEKLI events.csv (filtered signal threshold 20 N; earlier saved events used by the source notebook when consistent). Three corrected right-side contacts use linear 20 N crossings of the continuous major loading bout.",
+    "timing_compatibility": "Uses reviewed TEKLI boundaries on the source frame clock. The live jumputils raw-CSV event detector and its distinct filtering/data inputs may yield different contact timing."
+  },
+  "sign_and_units": {
+    "curve_units": {
+      "angle_pelvis_x": "degrees",
+      "angle_pelvis_y": "degrees",
+      "angle_pelvis_z": "degrees",
+      "angle_hip_x": "degrees",
+      "angle_hip_y": "degrees",
+      "angle_hip_z": "degrees",
+      "angle_knee_x": "degrees",
+      "angle_knee_y": "degrees",
+      "angle_knee_z": "degrees",
+      "angle_ankle_x": "degrees",
+      "angle_ankle_y": "degrees",
+      "angle_ankle_z": "degrees",
+      "moment_hip_x": "Nm/kg",
+      "moment_hip_y": "Nm/kg",
+      "moment_hip_z": "Nm/kg",
+      "moment_knee_x": "Nm/kg",
+      "moment_knee_y": "Nm/kg",
+      "moment_knee_z": "Nm/kg",
+      "moment_ankle_x": "Nm/kg",
+      "moment_ankle_y": "Nm/kg",
+      "moment_ankle_z": "Nm/kg",
+      "grf_x": "N/kg",
+      "grf_y": "N/kg",
+      "grf_z": "N/kg",
+      "power_hip": "W/kg",
+      "power_knee": "W/kg",
+      "power_ankle": "W/kg"
+    },
+    "angles": "Use anatomical ProCalc Theia joint angles in the existing clinical component order. DJ pelvis: use the LeftPelvisAngles_Theia convention in both limb windows as a common whole-pelvis frame. The right field is a Y/Z mirror of the same pelvis, so averaging those opposite signs would suppress true pelvis motion. SDJ pelvis: apply the stance-side ProCalc field, so Y/Z reflect a common stance-relative convention across mirrored tasks. A paired CGM angle audit records model differences, particularly weak agreement on ankle Y; no empirically fitted sign flips.",
+    "moments": "Clinical CGM-style projections of Theia JCS_PY only. The physical projections are already body-mass normalised at generation, including exports displaying N.mm. Divide by 1000 once for Nm/kg. Keep the existing clinical side signs.",
+    "grf": "Physical FP4 (left) and FP3 (right); body mass from background. Convert Nexus Devices horizontal loads to global reaction by reversing CSV Fx and Fy, confirmed against physical C3D platforms. Positive X is global +X (posterior in this setup), positive Z upward, and Y positive medially for both legs. Since right hips are at higher global Y in the recording, medial Y is global +Y on the left and -Y on the right. Align patient GRF_y to this medial-positive convention before overlay.",
+    "power": "Recover the physical moment vector from the signed, generally oblique JCS projections by solving the 3x3 projection system. Dot it with the child-minus-parent spatial angular velocity from filtered pose rotations. The result is mass-normalised W/kg.",
+    "absolute_joint_units": "W and J values are derived by multiplying normalized trial values by that participant's measured background mass. Kinetic magnitudes remain dependent on the mass used at original Nexus calculation."
+  },
+  "discrete": {
+    "application_metrics": {
+      "contact_time_s": "s",
+      "jump_height_m": "m",
+      "rsi_m_per_s": "m/s",
+      "peak_com_disp_m": "m",
+      "peak_com_disp_time_pct": "%",
+      "vertical_stiffness_kn_per_m": "kN/m",
+      "spring_correlation": "1",
+      "peak_braking_force_timing_pct": "%",
+      "braking_work_j_per_kg": "J/kg",
+      "propulsive_work_j_per_kg": "J/kg"
+    },
+    "com_proxy": "Theia pelvis 4x4 vertical translation, as used in jumputils. Timing of maximal downward displacement marks the end of the braking search. The jump-height calculation requires an observed first flight apex.",
+    "external_work": "Integral of positive or negative Fz/m times vertical pelvis velocity over the contact, using the jumputils calculation. Braking work is reported as a positive magnitude. SDJ uses the active plate.",
+    "joint_work": "Trapezoid integration on the native 300 Hz model grid including interpolated endpoints, before phase normalization. Negative joint work is signed. Peak values are native contact maxima/minima.",
+    "joint_contributions": "Compute separate generation and absorption percentages within each trial limb from the sums across hip, knee and ankle. Take abs(negative joint work) for absorption. Average these trial-limb percentages in the same order as the other limb metrics.",
+    "units_by_metric": {
+      "braking_work_j_per_kg": [
+        "J/kg"
+      ],
+      "contact_time_s": [
+        "s"
+      ],
+      "joint_work_absorption_contribution_ankle": [
+        "%"
+      ],
+      "joint_work_absorption_contribution_hip": [
+        "%"
+      ],
+      "joint_work_absorption_contribution_knee": [
+        "%"
+      ],
+      "joint_work_generation_contribution_ankle": [
+        "%"
+      ],
+      "joint_work_generation_contribution_hip": [
+        "%"
+      ],
+      "joint_work_generation_contribution_knee": [
+        "%"
+      ],
+      "jump_height_m": [
+        "m"
+      ],
+      "negative_joint_work_ankle": [
+        "J",
+        "J/kg"
+      ],
+      "negative_joint_work_hip": [
+        "J",
+        "J/kg"
+      ],
+      "negative_joint_work_knee": [
+        "J",
+        "J/kg"
+      ],
+      "peak_braking_force_timing_pct": [
+        "%"
+      ],
+      "peak_com_disp_m": [
+        "m"
+      ],
+      "peak_com_disp_time_pct": [
+        "%"
+      ],
+      "peak_negative_joint_power_ankle": [
+        "W",
+        "W/kg"
+      ],
+      "peak_negative_joint_power_hip": [
+        "W",
+        "W/kg"
+      ],
+      "peak_negative_joint_power_knee": [
+        "W",
+        "W/kg"
+      ],
+      "peak_positive_joint_power_ankle": [
+        "W",
+        "W/kg"
+      ],
+      "peak_positive_joint_power_hip": [
+        "W",
+        "W/kg"
+      ],
+      "peak_positive_joint_power_knee": [
+        "W",
+        "W/kg"
+      ],
+      "positive_joint_work_ankle": [
+        "J",
+        "J/kg"
+      ],
+      "positive_joint_work_hip": [
+        "J",
+        "J/kg"
+      ],
+      "positive_joint_work_knee": [
+        "J",
+        "J/kg"
+      ],
+      "propulsive_work_j_per_kg": [
+        "J/kg"
+      ],
+      "rsi_m_per_s": [
+        "m/s"
+      ],
+      "spring_correlation": [
+        "1"
+      ],
+      "vertical_stiffness_kn_per_m": [
+        "kN/m"
+      ]
+    }
+  },
+  "statistics": {
+    "order": "Mean of trials within limb and visit, equal-weight mean of left and right limbs, equal-weight mean of visits, between-participant mean and sample SD (ddof=1). DJ whole-jump metrics are averaged as trials within visit, then visits.",
+    "band": "lower = mean − SD; upper = mean + SD; no clipping or percentile conversion.",
+    "n": "Number of participants with a usable value, never trial or limb counts.",
+    "performance_bar_medians": "Separate medians of participant-level jump height, contact time and RSI, using the same cohorts as the reference tables."
+  },
+  "quality_control": {
+    "availability": "Trial-level quality-control tables are retained with the TEKLI study material.",
+    "notebook_comparison": "Joint peaks, work, contributions and contact timing are comparable on the existing per-limb windows. The research notebooks do not publish the ten jumputils whole-trial performance fields, which are calculated via the app implementation."
+  },
+  "report_integration": {
+    "keys": "dataset_id, test_type, limb_role=pooled, signal or metric; select unit explicitly for discrete metrics.",
+    "curve_display": "Use one translucent light-gray fill between lower and upper at ground_contact_pct, with no mean line.",
+    "requirements": "Match 30 cm protocol, coordinate convention and units before comparison."
+  }
+}

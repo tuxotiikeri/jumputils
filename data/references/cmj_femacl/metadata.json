@@ -1,0 +1,234 @@
+{
+  "version": "FemACL_reference_2026-12-16_v4",
+  "report_label": "FemACL reference",
+  "status": "provisional_internal_description",
+  "clinical_reference_approved": false,
+  "source": "FemACL CMJ study exports",
+  "application": "jumputils",
+  "app_commit": "1a5c136e2f7d36dd46c4ec5e4371475e2007f542",
+  "app_tracked_changes": [
+    " M app/analysis/cmj.py",
+    " M app/analysis/cmj_models.py",
+    " M app/c3d/cmj.py",
+    " M app/cli.py",
+    " M app/main.py",
+    " M app/reporting/cmj_exports.py",
+    " M app/reporting/cmj_html.py",
+    " M app/reporting/cmj_performance.py",
+    " M tests/test_cmj_performance.py"
+  ],
+  "config": {
+    "output_html": "dropjump_report.html",
+    "subject_name": "",
+    "summary_csv": null,
+    "contact_csv": null,
+    "raw_csv_folder": null,
+    "recursive": false,
+    "plate_left": 4,
+    "plate_right": 3,
+    "threshold_n": 20.0,
+    "min_contact_s": 0.08,
+    "merge_gap_s": 0.02,
+    "phase_points": 101,
+    "pelvis_tz_unit": "mm",
+    "force_signs": [
+      1.0,
+      -1.0,
+      -1.0
+    ],
+    "ap_axis": "x",
+    "ml_axis": "y",
+    "vertical_axis": "z",
+    "filter_hz": 15.0,
+    "filter_order": 4,
+    "body_mass_override": null,
+    "cmj": {
+      "gravity": 9.80665,
+      "baseline_start_s": null,
+      "baseline_duration_s": 1.0,
+      "baseline_max_cv": 0.02,
+      "onset_sd": 5.0,
+      "onset_bw_fraction": 0.025,
+      "onset_hold_s": 0.03,
+      "flight_hold_s": 0.08,
+      "force_source": "csv",
+      "force_filter_hz": 0.0,
+      "force_plate_model": "AMTI HPS400600",
+      "kinematic_filter_hz": 10.0,
+      "waveform_prominence_bw": 0.05,
+      "waveform_peak_distance_s": 0.05,
+      "moment_unit": "Nmm/kg",
+      "moment_signs": [
+        -1.0,
+        -1.0,
+        -1.0
+      ],
+      "forward_axis": "x",
+      "forward_sign": 1.0
+    }
+  },
+  "phase_events": {
+    "movement": [
+      "onset",
+      "takeoff"
+    ],
+    "braking": [
+      "braking_start",
+      "com_bottom"
+    ],
+    "propulsion": [
+      "com_bottom",
+      "takeoff"
+    ],
+    "braking_propulsion": [
+      "braking_start",
+      "takeoff"
+    ]
+  },
+  "phase_pct_points": 101,
+  "performance_report_fields": [
+    [
+      "Jump height (cm)",
+      "jump_height_m",
+      100,
+      1
+    ],
+    [
+      "Take-off velocity (m/s)",
+      "takeoff_velocity_m_s",
+      1,
+      2
+    ],
+    [
+      "Time to take-off (ms)",
+      "time_to_takeoff_s",
+      1000,
+      0
+    ],
+    [
+      "RSI-mod (m/s)",
+      "rsi_mod_m_s",
+      1,
+      2
+    ],
+    [
+      "Braking net impulse (N·s)",
+      "braking_impulse_ns",
+      1,
+      1
+    ],
+    [
+      "Propulsive net impulse (N·s)",
+      "propulsive_impulse_ns",
+      1,
+      1
+    ],
+    [
+      "Peak vertical force (N)",
+      "peak_vertical_force_n",
+      1,
+      0
+    ],
+    [
+      "Peak vertical force (N/kg)",
+      "peak_vertical_force_n_kg",
+      1,
+      1
+    ],
+    [
+      "Countermovement depth (cm)",
+      "countermovement_depth_m",
+      100,
+      1
+    ],
+    [
+      "Braking time (ms)",
+      "braking_time_s",
+      1000,
+      0
+    ],
+    [
+      "Propulsion time (ms)",
+      "propulsion_time_s",
+      1000,
+      0
+    ],
+    [
+      "Peak downward COM velocity (m/s)",
+      "peak_downward_velocity_m_s",
+      1,
+      2
+    ],
+    [
+      "Flight time (ms)",
+      "flight_time_s",
+      1000,
+      0
+    ],
+    [
+      "Jump height from flight time (cm)",
+      "flight_time_jump_height_m",
+      100,
+      1
+    ],
+    [
+      "Peak propulsive power (W)",
+      "peak_propulsive_power_w",
+      1,
+      0
+    ],
+    [
+      "Peak propulsive power (W/kg)",
+      "peak_propulsive_power_w_kg",
+      1,
+      1
+    ]
+  ],
+  "force_bw_method": "Divide each trial force by its own body weight (N) before curve aggregation.",
+  "peak_power_method": "Maximum vertical ground reaction force × vertical COM velocity during propulsion.",
+  "flight_time_method": "Nexus Combined Force or sum of all recorded plate Fz; positive in standing. Use the app force threshold and hold times, and g × flight_time_s² / 8. Missing landing is omitted per metric at trial, visit and participant levels.",
+  "method": "Trial mean within visit, then equal visit mean within participant and stratum.",
+  "stratum_rule": "Explicit visit map",
+  "assumptions": [
+    "Health, demographics, rehabilitation state and visit order are unverified. Comparable visits follow the reviewed visit map when supplied.",
+    "CSV file modification dates are provenance only; CSVs do not establish acquisition dates.",
+    "L/R denote app-configured plates 4/3; anatomical side and injured side require acquisition documentation.",
+    "Unused plates with nonzero Fz were flagged from baseline start through take-off; they were not added to app forces.",
+    "No per-leg quiet-standing correction or asymmetry percentage is applied.",
+    "Pooled LR uses both limbs per participant with equal weight; its SD is descriptive across the side values.",
+    "Standard deviations use ddof=1; bands are pointwise mean ± sample SD and percentiles use linear interpolation."
+  ],
+  "counts": {
+    "csv_files": 71,
+    "study_files": 63,
+    "study_participants": 14,
+    "study_visits": 20,
+    "app_passed_all_files": 56,
+    "group_trials_used": 50,
+    "group_unique_participants": 13,
+    "study_participants_with_both_labels": 6,
+    "analysis_rates_hz": [
+      1200.0
+    ],
+    "strata_participants": {
+      "FemACL_CMJ": 13
+    },
+    "strata_visits": {
+      "FemACL_CMJ": 19
+    },
+    "strata_trials": {
+      "FemACL_CMJ": 50
+    },
+    "included_trials_with_flight_time": 50,
+    "included_trial_flight_sources": {
+      "Nexus Combined Force": 45,
+      "Sum of recorded force plates 1, 2, 3, 4, 5, 6, 7, 8": 5
+    },
+    "included_trials_with_unused_plate_activity": 3,
+    "qc_rejections": {
+      "No stable quiet-standing baseline before unweighting; inspect the record or set --cmj-baseline-start": 12,
+      "No sustained flight after loaded standing": 1,
+      "Standalone CMJ CSV Frame/Sub Frame contains gaps or repeated samples": 2
+    }
+  }
+}

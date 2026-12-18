@@ -19,6 +19,15 @@ PROJECT_DIR = APP_DIR.parent
 CLI_MODULE = APP_DIR / "cli.py"
 REPORTS_DIR = PROJECT_DIR / "reports"
 DEFAULT_DATA_DIR = PROJECT_DIR / "data"
+FEMACL_REFERENCE_DIR = DEFAULT_DATA_DIR / "references" / "cmj_femacl"
+NO_REFERENCE = "Ei viitettä"
+FEMACL_OPTION = "CMJ FemACL"
+CUSTOM_CMJ_OPTION = "CMJ – oma viitekansio"
+DJ_REFERENCE_OPTIONS = {
+    "DJ/SDJ – kaikki": "all",
+    "DJ/SDJ – naiset": "women",
+    "DJ/SDJ – miehet": "men",
+}
 
 
 def safe_filename(value: str) -> str:
@@ -46,6 +55,7 @@ class JumputilsApp:
         initial_data = DEFAULT_DATA_DIR if DEFAULT_DATA_DIR.exists() else PROJECT_DIR
         self.folder_var = tk.StringVar(value=str(initial_data))
         self.subject_var = tk.StringVar()
+        self.reference_var = tk.StringVar(value=NO_REFERENCE)
         self.cmj_reference_var = tk.StringVar()
         self.cmj_var = tk.BooleanVar(value=True)
         self.dj_var = tk.BooleanVar(value=True)
@@ -74,17 +84,28 @@ class JumputilsApp:
         ttk.Checkbutton(protocol_frame, text="CMJ", variable=self.cmj_var).grid(row=1, column=0, sticky="w", padx=(0, 18))
         ttk.Checkbutton(protocol_frame, text="DJ/SDJ", variable=self.dj_var).grid(row=1, column=1, sticky="w")
 
-        ttk.Label(frame, text="CMJ reference folder (optional)").grid(row=6, column=0, sticky="w")
-        ttk.Entry(frame, textvariable=self.cmj_reference_var, width=62).grid(
-            row=7, column=0, sticky="ew", pady=(4, 14), padx=(0, 8)
+        ttk.Label(frame, text="Vertailuryhmä").grid(row=6, column=0, sticky="w")
+        reference_menu = ttk.Combobox(
+            frame, textvariable=self.reference_var, state="readonly",
+            values=(NO_REFERENCE, *DJ_REFERENCE_OPTIONS, FEMACL_OPTION, CUSTOM_CMJ_OPTION),
         )
-        ttk.Button(frame, text="Browse…", command=self.choose_cmj_reference).grid(row=7, column=1, pady=(4, 14))
+        reference_menu.grid(row=7, column=0, columnspan=2, sticky="ew", pady=(4, 14))
+        reference_menu.bind("<<ComboboxSelected>>", self.reference_changed)
+
+        self.custom_reference_frame = ttk.Frame(frame)
+        self.custom_reference_frame.grid(row=8, column=0, columnspan=2, sticky="ew", pady=(0, 14))
+        self.custom_reference_frame.columnconfigure(0, weight=1)
+        ttk.Entry(self.custom_reference_frame, textvariable=self.cmj_reference_var).grid(
+            row=0, column=0, sticky="ew", padx=(0, 8)
+        )
+        ttk.Button(self.custom_reference_frame, text="Browse…", command=self.choose_cmj_reference).grid(row=0, column=1)
+        self.custom_reference_frame.grid_remove()
 
         self.create_button = ttk.Button(frame, text="Create report", command=self.create_report)
-        self.create_button.grid(row=8, column=0, columnspan=2, sticky="ew", ipady=5)
+        self.create_button.grid(row=9, column=0, columnspan=2, sticky="ew", ipady=5)
 
         ttk.Label(frame, textvariable=self.status_var, foreground="#53565a", wraplength=500).grid(
-            row=9, column=0, columnspan=2, sticky="w", pady=(14, 0)
+            row=10, column=0, columnspan=2, sticky="w", pady=(14, 0)
         )
 
         subject_entry.focus_set()
@@ -96,6 +117,17 @@ class JumputilsApp:
         selected = filedialog.askdirectory(title="Select measurement folder", initialdir=str(initial))
         if selected:
             self.folder_var.set(selected)
+
+    def reference_changed(self, _event=None) -> None:
+        choice = self.reference_var.get()
+        if choice in DJ_REFERENCE_OPTIONS:
+            self.dj_var.set(True)
+        elif choice in (FEMACL_OPTION, CUSTOM_CMJ_OPTION):
+            self.cmj_var.set(True)
+        if choice == CUSTOM_CMJ_OPTION:
+            self.custom_reference_frame.grid()
+        else:
+            self.custom_reference_frame.grid_remove()
 
     def choose_cmj_reference(self) -> None:
         current = Path(self.cmj_reference_var.get().strip() or PROJECT_DIR)
@@ -120,6 +152,18 @@ class JumputilsApp:
             return
         if not (cmj_selected or dj_selected):
             messagebox.showerror("Report type missing", "Select CMJ, DJ/SDJ, or both.")
+            return
+        reference = self.reference_var.get()
+        dj_group = DJ_REFERENCE_OPTIONS.get(reference)
+        cmj_directory = FEMACL_REFERENCE_DIR if reference == FEMACL_OPTION else None
+        if reference == CUSTOM_CMJ_OPTION:
+            folder_text = self.cmj_reference_var.get().strip()
+            if not folder_text or not Path(folder_text).is_dir():
+                messagebox.showerror("Viitekansio puuttuu", "Valitse olemassa oleva CMJ-viitekansio.")
+                return
+            cmj_directory = Path(folder_text)
+        if (dj_group and not dj_selected) or (cmj_directory and not cmj_selected):
+            messagebox.showerror("Raporttityyppi puuttuu", "Valitse vertailuryhmää vastaava raporttityyppi.")
             return
         if not CLI_MODULE.is_file():
             messagebox.showerror("Program file missing", f"Could not find:\n{CLI_MODULE}")
@@ -146,9 +190,10 @@ class JumputilsApp:
         ]
         if cmj_selected:
             command.extend(["--cmj-report", "performance", "--cmj-force-source", "csv"])
-            reference = self.cmj_reference_var.get().strip()
-            if reference:
-                command.extend(["--cmj-reference", reference])
+            if cmj_directory:
+                command.extend(["--cmj-reference", str(cmj_directory)])
+        if dj_group:
+            command.extend(["--dj-reference-group", dj_group])
 
         self.create_button.configure(state="disabled")
         self.status_var.set("Creating report… This may take a moment.")

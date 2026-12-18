@@ -112,6 +112,8 @@ def read_raw_force_csv(path: Path, cfg: Config) -> Tuple[float, np.ndarray, Dict
 
     data_rows: List[List[str]] = []
     for row in rows[header_idx + 1:]:
+        if row and normalize_label(row[0]) in {"modeloutputs", "trajectories", "events", "devices", "segments"}:
+            break
         if len(row) < 2:
             continue
         if _parse_float_cell(row[0]) is None or _parse_float_cell(row[1]) is None:

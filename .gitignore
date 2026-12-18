@@ -4,6 +4,19 @@ env/
 # Measurement data and generated reports stay outside Git
 data/*
 !data/.gitkeep
+!data/references/
+data/references/*
+!data/references/dropjump/
+data/references/dropjump/*
+!data/references/dropjump/jump_reference_curves.csv
+!data/references/dropjump/jump_reference_values.csv
+!data/references/dropjump/jump_reference_medians.csv
+!data/references/dropjump/reference_metadata.json
+!data/references/cmj_femacl/
+data/references/cmj_femacl/*
+!data/references/cmj_femacl/curve_reference.csv
+!data/references/cmj_femacl/discrete_reference.csv
+!data/references/cmj_femacl/metadata.json
 reports/*
 !reports/.gitkeep
 

@@ -8,111 +8,179 @@ import numpy as np
 from app.analysis.averaging import aggregate_mean
 from app.config import Config
 from app.models import TrialResult
+from app.reporting.dropjump_reference import DropJumpReference, PERFORMANCE_FIELDS
 from app.reporting.formatting import fmt_mean_sd, fmt_num, infer_measurement_date
-from app.reporting.plots import build_bar_figure_dj, build_bar_figure_sdj, build_biomech_figure
-from app.reporting.style import METROPOLIA_DARK, METROPOLIA_GREY, METROPOLIA_ORANGE
+from app.reporting.plots import build_biomech_figure, build_performance_bar
+from app.reporting.style import LEFT_RED, METROPOLIA_DARK, METROPOLIA_GREY, METROPOLIA_ORANGE, RIGHT_BLUE
 
 
-def metric_card_html(title: str, value_html: str, sub_html: str = '') -> str:
+ADVANCED_METRIC_HELP = {
+    'peak_com_disp_m': (
+        'How far the body drops after landing before it starts rising again. The report estimates this from pelvis motion.',
+        'Pedley et al. (2025); Kipp et al. (2018)',
+    ),
+    'peak_com_disp_time_pct': (
+        'When the body reaches its lowest point. First ground contact is 0% and take-off is 100%.',
+        '',
+    ),
+    'vertical_stiffness_kn_per_m': (
+        'Peak upward force divided by how far the body drops. A higher value means more force for the same drop.',
+        'Kipp et al. (2018); Horiuchi et al. (2022)',
+    ),
+    'spring_correlation': (
+        'How closely upward force follows the body’s downward movement during contact. A value closer to 1 means they follow a more similar pattern.',
+        'Pedley et al. (2025); Kumar et al. (2025)',
+    ),
+    'peak_braking_force_timing_pct': (
+        'When the strongest upward force occurs while the body is lowering. A smaller percentage means it happened sooner after landing.',
+        'Horiuchi et al. (2022); Pedley et al. (2025)',
+    ),
+    'braking_work_j_per_kg': (
+        'How much energy is absorbed as the body slows down after landing, per kilogram of body weight.',
+        'Kipp et al. (2018); Pedley et al. (2025)',
+    ),
+    'propulsive_work_j_per_kg': (
+        'How much energy is produced as the body pushes off, per kilogram of body weight.',
+        'Kipp et al. (2018); Pedley et al. (2025)',
+    ),
+}
+
+
+def metric_help_html(label: str, description: str, sources: str = '') -> str:
+    citation = f'<small>{html_lib.escape(sources)}</small>' if sources else ''
+    return (
+        '<details class="metric-help">'
+        f'<summary>{html_lib.escape(label)} <span class="info-icon" aria-hidden="true">i</span></summary>'
+        f'<p>{html_lib.escape(description)}{citation}</p></details>'
+    )
+
+
+def metric_card_html(title_html: str, value_html: str, sub_html: str = '') -> str:
     extra = f"<div class='metric-sub'>{sub_html}</div>" if sub_html else ''
-    return f"<div class='metric-card'><div class='metric-label'>{title}</div><div class='metric-value'>{value_html}</div>{extra}</div>"
+    return f"<div class='metric-card'><div class='metric-label'>{title_html}</div><div class='metric-value'>{value_html}</div>{extra}</div>"
 
-def compare_card_html(title: str, left_text: str, right_text: str, sub_html: str = '') -> str:
-    value_html = f"<div class='stack-line'><span>Left</span><strong>{left_text}</strong></div><div class='stack-line'><span>Right</span><strong>{right_text}</strong></div>"
-    return metric_card_html(title, value_html, sub_html)
 
-def build_dj_cards(results: Sequence[TrialResult]) -> str:
-    metrics = [
-        ('Average ground contact time (ms)', [r.contact_time_s * 1000.0 for r in results], 0),
-        ('Average jump height (cm)', [r.jump_height_m * 100.0 for r in results], 1),
-        ('Average Reactive Strength Index (RSI)', [r.rsi_m_per_s for r in results], 2),
-    ]
+def compare_card_html(title_html: str, left_text: str, right_text: str, reference_text: str) -> str:
+    rows = [('Left', left_text), ('Right', right_text)]
+    if reference_text:
+        rows.append(('Reference', reference_text))
+    values = ''.join(
+        f"<dt class='{side.lower()}-stat'>{side}</dt><dd class='{side.lower()}-stat'>{value}</dd>"
+        for side, value in rows
+    )
+    return f"<div class='metric-card'><div class='metric-label'>{title_html}</div><dl class='side-values'>{values}</dl></div>"
+
+
+def build_performance_cards(left_results, right_results, reference: DropJumpReference | None) -> str:
+    bilateral = right_results is None
     cards = []
-    for title, values, dec in metrics:
-        sub = 'RSI = jump height / contact time' if 'Reactive Strength Index' in title else ''
-        cards.append(metric_card_html(title, fmt_mean_sd(values, dec), sub))
-    return "<div class='cards cards-three'>" + ''.join(cards) + "</div>"
+    for column, (label, metric, unit, scale, decimals) in enumerate(PERFORMANCE_FIELDS[:3], start=1):
+        key = metric, unit
+        reference_values = reference.metrics[key] if reference else None
+        median = reference.medians.get(key) if reference else None
+        reference_text = ''
+        if reference_values:
+            mean, sd = reference_values
+            reference_text = f'{fmt_num(mean * scale, decimals)} ± {fmt_num(sd * scale, decimals)}'
+        title = (metric_help_html(label, 'RSI = jump height / contact time')
+                 if metric == 'rsi_m_per_s' else html_lib.escape(label))
+        left = fmt_mean_sd([getattr(r, metric) * scale for r in left_results], decimals)
+        if bilateral:
+            sub = f'Reference {reference_text}' if reference_text else ''
+            card = metric_card_html(title, left, sub)
+        else:
+            right = fmt_mean_sd([getattr(r, metric) * scale for r in right_results], decimals)
+            card = compare_card_html(title, left, right, reference_text)
 
-def build_sdj_cards(left_results: Sequence[TrialResult], right_results: Sequence[TrialResult]) -> str:
-    metrics = [
-        ('Average ground contact time (ms)', [r.contact_time_s * 1000.0 for r in left_results], [r.contact_time_s * 1000.0 for r in right_results], 0),
-        ('Average jump height (cm)', [r.jump_height_m * 100.0 for r in left_results], [r.jump_height_m * 100.0 for r in right_results], 1),
-        ('Average Reactive Strength Index (RSI)', [r.rsi_m_per_s for r in left_results], [r.rsi_m_per_s for r in right_results], 2),
-    ]
-    cards = []
-    for title, left_values, right_values, dec in metrics:
-        sub = 'RSI = jump height / contact time' if 'Reactive Strength Index' in title else ''
-        cards.append(compare_card_html(title, fmt_mean_sd(left_values, dec), fmt_mean_sd(right_values, dec), sub))
+        chart = build_performance_bar(left_results, right_results, metric, scale, reference_values, median)
+        image = f"<img class='performance-bars' alt='{label} by trial' src='data:image/png;base64,{chart}'>"
+        if bilateral:
+            cards.append(f"<div class='performance-column'>{card}{image}</div>")
+        else:
+            cards.append(f"<div class='sdj-metric' style='--metric-column:{column}'>{card}</div>"
+                         f"<div class='sdj-chart' style='--metric-column:{column}'>{image}</div>")
 
-    l_mean = aggregate_mean([r.rsi_m_per_s for r in left_results])
-    r_mean = aggregate_mean([r.rsi_m_per_s for r in right_results])
-    if np.isfinite(l_mean) and np.isfinite(r_mean) and max(l_mean, r_mean) > 0:
-        ref = 'Left' if l_mean >= r_mean else 'Right'
-        lsi = 100.0 * min(l_mean, r_mean) / max(l_mean, r_mean)
-        sub = f'Reference limb = {ref}; formula: lower mean RSI / higher mean RSI × 100'
-    else:
-        lsi = float('nan')
-        sub = 'Formula: lower mean RSI / higher mean RSI × 100'
-    cards.append(metric_card_html('Mean Limb Symmetry Index from RSI (%)', fmt_num(lsi, 1), sub))
-    return "<div class='cards cards-sdj'>" + ''.join(cards) + "</div>"
+    legend = ''
+    if reference:
+        median_label = " <span class='reference-line'></span> Median" if reference.medians else ''
+        legend = (f"<div class='performance-legend'>{html_lib.escape(reference.group_label)}"
+                  f" <span class='reference-band'></span> ±1 SD{median_label}</div>")
+    if bilateral:
+        return f"<div class='cards'>{''.join(cards)}</div>{legend}"
 
-def build_advanced_table_dj(results: Sequence[TrialResult]) -> str:
-    rows = [
-        ('Center of mass displacement (cm)', [r.peak_com_disp_m * 100.0 for r in results], 1),
-        ('Vertical stiffness (kN/m)', [r.vertical_stiffness_kn_per_m for r in results], 1),
-        ('Spring correlation', [r.spring_correlation for r in results], 2),
-        ('Peak braking force timing (%)', [r.peak_braking_force_timing_pct for r in results], 1),
-        ('Braking work (J/kg)', [r.braking_work_j_per_kg for r in results], 1),
-        ('Propulsive work (J/kg)', [r.propulsive_work_j_per_kg for r in results], 1),
-    ]
-    body = ''.join(f"<tr><th>{label}</th><td>{fmt_mean_sd(values, dec)}</td></tr>" for label, values, dec in rows)
-    return "<div class='table-card'><div class='table-title'>Advanced performance values</div><table class='metric-table'><thead><tr><th>Variable</th><th>Mean ± SD</th></tr></thead><tbody>" + body + "</tbody></table></div>"
+    lsi_summary = ''
+    means = [aggregate_mean([r.rsi_m_per_s for r in results])
+             for results in (left_results, right_results)]
+    if np.isfinite(means).all() and max(means) > 0:
+        lsi = 100.0 * min(means) / max(means)
+        help_text = metric_help_html(
+            'Limb Symmetry Index (LSI)',
+            'The lower average RSI as a percentage of the higher average RSI. '
+            'At 100%, both legs have the same average RSI.',
+        )
+        lsi_summary = f"<div class='lsi-summary'>{help_text}<strong>{fmt_num(lsi, 1)}%</strong></div>"
+    chart_legend = (
+        "<div class='limb-legend'><span><i class='side-swatch left' aria-hidden='true'></i> Left</span>"
+        "<span><i class='side-swatch right' aria-hidden='true'></i> Right</span></div>"
+    )
+    chart_header = f"<div class='sdj-chart-header'>{chart_legend}{lsi_summary}</div>"
+    return f"<div class='cards sdj-cards'>{chart_header}{''.join(cards)}</div>{legend}"
 
-def build_advanced_table_sdj(left_results: Sequence[TrialResult], right_results: Sequence[TrialResult]) -> str:
-    rows = [
-        ('Center of mass displacement (cm)', [r.peak_com_disp_m * 100.0 for r in left_results], [r.peak_com_disp_m * 100.0 for r in right_results], 1),
-        ('Vertical stiffness (kN/m)', [r.vertical_stiffness_kn_per_m for r in left_results], [r.vertical_stiffness_kn_per_m for r in right_results], 1),
-        ('Spring correlation', [r.spring_correlation for r in left_results], [r.spring_correlation for r in right_results], 2),
-        ('Peak braking force timing (%)', [r.peak_braking_force_timing_pct for r in left_results], [r.peak_braking_force_timing_pct for r in right_results], 1),
-        ('Braking work (J/kg)', [r.braking_work_j_per_kg for r in left_results], [r.braking_work_j_per_kg for r in right_results], 1),
-        ('Propulsive work (J/kg)', [r.propulsive_work_j_per_kg for r in left_results], [r.propulsive_work_j_per_kg for r in right_results], 1),
-    ]
-    body = ''.join(f"<tr><th>{label}</th><td>{fmt_mean_sd(lvals, dec)}</td><td>{fmt_mean_sd(rvals, dec)}</td></tr>" for label, lvals, rvals, dec in rows)
-    return "<div class='table-card'><div class='table-title'>Advanced performance values</div><table class='metric-table'><thead><tr><th>Variable</th><th>Left mean ± SD</th><th>Right mean ± SD</th></tr></thead><tbody>" + body + "</tbody></table></div>"
+
+def build_advanced_performance_table(left_results, right_results, reference: DropJumpReference | None) -> str:
+    result_groups = [left_results] if right_results is None else [left_results, right_results]
+    headers = ['Variable', 'Mean ± SD'] if right_results is None else ['Variable', 'Left mean ± SD', 'Right mean ± SD']
+    if reference:
+        headers.append('Reference mean ± SD')
+    rows = []
+    for label, metric, unit, scale, decimals in PERFORMANCE_FIELDS[3:]:
+        values = [fmt_mean_sd([getattr(r, metric) * scale for r in results], decimals)
+                  if results else '—' for results in result_groups]
+        if reference:
+            mean, sd = reference.metrics[metric, unit]
+            values.append(f'{fmt_num(mean * scale, decimals)} ± {fmt_num(sd * scale, decimals)}')
+        description, sources = ADVANCED_METRIC_HELP[metric]
+        help_text = metric_help_html(label, description, sources)
+        cells = ''.join(f'<td>{value}</td>' for value in values)
+        rows.append(f'<tr><th scope="row">{help_text}</th>{cells}</tr>')
+    headings = ''.join(f'<th>{header}</th>' for header in headers)
+    return ('<details class="table-card"><summary>Advanced performance values</summary>'
+            f'<table class="metric-table"><thead><tr>{headings}</tr></thead>'
+            f'<tbody>{"".join(rows)}</tbody></table></details>')
+
 
 def figure_card_html(alt: str, image_b64: str) -> str:
     if not image_b64:
         return ''
     return f"<div class='figure-card'><img alt='{alt}' src='data:image/png;base64,{image_b64}'></div>"
 
-def render_dj_section(dj_results: Sequence[TrialResult]) -> str:
+def render_dj_section(dj_results: Sequence[TrialResult], reference=None) -> str:
     if not dj_results:
         return ''
-    dj_bars = build_bar_figure_dj(dj_results, title='Drop Jump (30 cm platform) - Performance Values')
-    dj_graphs = build_biomech_figure('Drop Jump (30 cm platform) - Biomechanical Graphs', dj_results, dj_results, mode='dj')
-    dj_adv_table = build_advanced_table_dj(dj_results)
+    dj_graphs = build_biomech_figure('Biomechanics',
+                                     dj_results, dj_results, mode='dj', reference=reference)
     return f"""
   <h2 class='section-title'>Drop Jump results (30 cm platform)</h2>
-  {build_dj_cards(dj_results)}
-  {dj_adv_table}
-  {figure_card_html('Drop Jump performance values', dj_bars)}
+  {build_performance_cards(dj_results, None, reference)}
   {figure_card_html('Drop Jump biomechanical graphs', dj_graphs)}
+  {build_advanced_performance_table(dj_results, None, reference)}
 """
 
-def render_sdj_section(title: str, left_results: Sequence[TrialResult], right_results: Sequence[TrialResult], platform_cm: int) -> str:
+
+def render_sdj_section(title: str, left_results: Sequence[TrialResult], right_results: Sequence[TrialResult],
+                       platform_cm: int, reference=None) -> str:
     if not left_results and not right_results:
         return ''
     label = f'Single-Leg Drop Jump ({platform_cm} cm platform)'
-    sdj_bars = build_bar_figure_sdj(left_results, right_results, title=f'{label} - Performance Values')
-    sdj_graphs = build_biomech_figure(f'{label} - Biomechanical Graphs', left_results, right_results, mode='sdj')
-    sdj_adv_table = build_advanced_table_sdj(left_results, right_results)
+    sdj_graphs = build_biomech_figure('Biomechanics',
+                                      left_results, right_results, mode='sdj', reference=reference)
     return f"""
   <h2 class='section-title'>{title}</h2>
-  {build_sdj_cards(left_results, right_results)}
-  {sdj_adv_table}
-  {figure_card_html(f'{label} performance values', sdj_bars)}
+  {build_performance_cards(left_results, right_results, reference)}
   {figure_card_html(f'{label} biomechanical graphs', sdj_graphs)}
+  {build_advanced_performance_table(left_results, right_results, reference)}
 """
+
 
 def render_report_html(
     dj_results: Sequence[TrialResult],
@@ -121,19 +189,25 @@ def render_report_html(
     sdj30_l_results: Sequence[TrialResult],
     sdj30_r_results: Sequence[TrialResult],
     cfg: Config,
+    references: dict[str, DropJumpReference] | None = None,
+    measurement_date_override: str | None = None,
 ) -> str:
     all_results = list(dj_results) + list(sdj_l_results) + list(sdj_r_results) + list(sdj30_l_results) + list(sdj30_r_results)
     measurement_date = infer_measurement_date(all_results)
+    if measurement_date_override:
+        year, month, day = measurement_date_override.split('-')
+        measurement_date = f'{day}.{month}.{year}'
     point_rate = aggregate_mean([r.point_rate_hz for r in all_results])
     force_rate = aggregate_mean([r.raw_force_rate_hz for r in all_results])
     point_rate_text = fmt_num(point_rate, 0) if np.isfinite(point_rate) else '150'
     force_rate_text = fmt_num(force_rate, 0) if np.isfinite(force_rate) else '1200'
     subject_name = html_lib.escape(cfg.subject_name.strip()) if cfg.subject_name.strip() else 'Not specified'
 
+    references = references or {}
     sections = ''.join([
-        render_dj_section(dj_results),
+        render_dj_section(dj_results, references.get('DJ30')),
         render_sdj_section('Single-Leg Drop Jump results (15 cm platform)', sdj_l_results, sdj_r_results, platform_cm=15),
-        render_sdj_section('Single-Leg Drop Jump results (30 cm platform)', sdj30_l_results, sdj30_r_results, platform_cm=30),
+        render_sdj_section('Single-Leg Drop Jump results (30 cm platform)', sdj30_l_results, sdj30_r_results, platform_cm=30, reference=references.get('SDJ30')),
     ])
     if not sections.strip():
         sections = "<p class='muted'>No successfully processed DJ, SDJ or SDJ30 trials were found.</p>"
@@ -164,16 +238,30 @@ def render_report_html(
   .meta-grid {{ display:grid; grid-template-columns:1fr; gap:10px; font-size:0.94rem; }}
   .meta-item strong {{ display:block; margin-bottom:2px; }}
   h2.section-title {{ font-family:'Space Grotesk', Arial, Helvetica, sans-serif; font-weight:700; font-size:1.45rem; letter-spacing:-0.02em; margin:28px 0 12px; }}
-  .cards {{ display:grid; gap:12px; margin:12px 0 18px; }}
-  .cards-three {{ grid-template-columns:repeat(3, minmax(0, 1fr)); }}
-  .cards-sdj {{ grid-template-columns:repeat(4, minmax(0, 1fr)); }}
+  .cards {{ display:grid; grid-template-columns:repeat(3, minmax(0, 1fr)); gap:12px; margin:12px 0 18px; }}
   .metric-card {{ border:1px solid var(--line); border-top:4px solid var(--orange); border-radius:16px; padding:12px 14px; min-height:92px; background:#fff; }}
-  .metric-label {{ font-size:0.82rem; color:var(--grey); margin-bottom:8px; }}
+  .performance-column {{ display:grid; grid-template-rows:auto 1fr; align-content:start; min-width:0; }}
+  .performance-bars {{ width:100%; height:auto; display:block; margin-top:5px; }}
+  .performance-legend {{ display:flex; align-items:center; justify-content:center; gap:7px; color:var(--grey); font-size:.82rem; margin:-8px 0 15px; }}
+  .reference-band {{ display:inline-block; width:17px; height:9px; background:#e7e7e7; }}
+  .reference-line {{ display:inline-block; width:17px; border-top:2px solid #737373; margin-left:6px; }}
+  .metric-label {{ font-size:1.04rem; font-weight:700; color:var(--dark); margin-bottom:8px; }}
   .metric-value {{ font-family:'Space Grotesk', Arial, Helvetica, sans-serif; font-weight:700; font-size:1.18rem; line-height:1.2; color:var(--dark); }}
   .metric-sub {{ margin-top:6px; font-size:0.8rem; color:var(--grey); }}
-  .stack-line {{ display:flex; justify-content:space-between; gap:12px; margin:2px 0; font-size:1rem; }}
-  .stack-line span {{ font-weight:500; color:var(--grey); }}
-  .stack-line strong {{ font-weight:700; color:var(--dark); }}
+  .side-values {{ display:grid; grid-template-columns:1fr auto; gap:3px 12px; margin:0; font-size:.96rem; }}
+  .side-values dt, .side-values dd {{ margin:0; }}
+  .side-values dt {{ color:var(--grey); }}
+  .side-values dd {{ font-weight:700; font-variant-numeric:tabular-nums; text-align:right; }}
+  .side-values .reference-stat {{ color:var(--grey); font-weight:400; font-size:.88rem; }}
+  .sdj-metric {{ display:grid; grid-column:var(--metric-column); grid-row:1; min-width:0; }}
+  .sdj-chart {{ grid-column:var(--metric-column); grid-row:3; min-width:0; }}
+  .sdj-chart-header {{ grid-column:1 / -1; grid-row:2; display:flex; flex-wrap:wrap; align-items:flex-start; justify-content:space-between; gap:6px 20px; font-size:.94rem; }}
+  .limb-legend, .limb-legend span {{ display:flex; align-items:center; gap:7px; }}
+  .limb-legend {{ gap:16px; }}
+  .side-swatch {{ width:24px; height:8px; flex:none; border-radius:1px; }}
+  .side-swatch.left {{ background:{LEFT_RED}; }}
+  .side-swatch.right {{ background:{RIGHT_BLUE}; }}
+  .lsi-summary {{ display:flex; align-items:flex-start; gap:10px; }}
   .figure-card {{ border:1px solid var(--line); border-radius:20px; padding:14px; background:#fff; margin-bottom:18px; }}
   .figure-card img {{ width:100%; height:auto; display:block; }}
   .table-card {{ border:1px solid var(--line); border-radius:18px; padding:14px 16px; background:#fff; margin:8px 0 18px; }}
@@ -182,8 +270,20 @@ def render_report_html(
   .metric-table th, .metric-table td {{ border-top:1px solid var(--line); padding:9px 10px; text-align:left; }}
   .metric-table thead th {{ border-top:none; color:var(--grey); font-weight:700; }}
   .metric-table tbody th {{ font-weight:600; color:var(--dark); width:48%; }}
-  .footer {{ margin-top:28px; padding-top:16px; border-top:1px solid var(--line); font-size:0.88rem; color:var(--grey); }}
-  @media (max-width: 900px) {{ .header {{ grid-template-columns:1fr; }} .cards-three, .cards-sdj {{ grid-template-columns:repeat(1, minmax(0, 1fr)); }} }}
+  .metric-table tbody th, .metric-table tbody td {{ vertical-align:top; }}
+  .metric-help summary {{ display:flex; align-items:center; gap:7px; width:fit-content; list-style:none; }}
+  .metric-help summary::-webkit-details-marker {{ display:none; }}
+  .metric-help summary:focus-visible {{ outline:2px solid {RIGHT_BLUE}; outline-offset:3px; border-radius:3px; }}
+  .info-icon {{ display:inline-grid; flex:none; place-items:center; width:18px; height:18px; border:1px solid var(--grey); border-radius:50%; color:var(--grey); font:600 12px Arial,sans-serif; }}
+  .metric-help summary:hover .info-icon, .metric-help[open] .info-icon {{ background:var(--dark); color:#fff; }}
+  .metric-help p {{ font-size:.87rem; font-weight:400; margin:7px 0 0; }}
+  .metric-help small {{ display:block; color:var(--grey); margin-top:4px; }}
+  summary {{ cursor:pointer; font-weight:600; }}
+  @media (max-width: 900px) {{ .header {{ grid-template-columns:1fr; }} }}
+  @media (max-width: 640px) {{
+    .cards {{ grid-template-columns:1fr; }}
+    .sdj-metric, .sdj-chart, .sdj-chart-header {{ grid-column:auto; grid-row:auto; }}
+  }}
 </style>
 </head>
 <body>
@@ -201,7 +301,7 @@ def render_report_html(
         <div class='meta-item'><strong>Measurement date</strong>{measurement_date}</div>
         <div class='meta-item'><strong>Movement information</strong>Collected with 8 FLIR Blackfly S cameras running at {point_rate_text} Hz.</div>
         <div class='meta-item'><strong>Force plates</strong>AMTI HPS400600 running at {force_rate_text} Hz.</div>
-        <div class='meta-item'><strong>Analysis software</strong>Analyzed with Theia3D Axiom and Vicon Nexus 2.19.</div>
+        <div class='meta-item'><strong>Analysis software</strong>Theia3D Apex v2026 · Vicon Nexus 2.20.2</div>
         <div class='meta-item'><strong>Signal processing</strong>All force signals and trajectories were low-pass filtered at 15 Hz using a zero-lag 4th order Butterworth filter.</div>
       </div>
     </div>
@@ -209,17 +309,6 @@ def render_report_html(
 
 {sections}
 
-  <div class='footer'>
-    <strong>Report notes and variable definitions.</strong> Ground contact is identified from raw force-plate CSV data when the vertical force exceeds {fmt_num(cfg.threshold_n, 0)} N and ends when it falls below {fmt_num(cfg.threshold_n, 0)} N. For bilateral drop jumps, the reported contact phase starts from the first limb contact and ends at the last limb take-off. Jump height is calculated from the vertical displacement of the center of mass (CoM) from raw-force-defined take-off to the first peak during flight. Peak CoM displacement timing is identified from the lowest CoM position reached during the raw-force-defined ground-contact phase and reported as a percentage of contact time. Whole-curve black difference bars are not shown because recent drop-jump literature does not provide a single robust clinical threshold for interpreting side-to-side curve differences across joint angles, moments, and GRF variables.<br><br>
-    <strong>Reactive Strength Index (RSI).</strong> RSI is calculated as jump height divided by raw-force contact time. It describes how effectively the athlete transitions from landing to take-off; higher values generally indicate better reactive performance (Kipp et al. 2018; Struzik et al. 2016).<br><br>
-    <strong>Limb Symmetry Index (LSI).</strong> LSI compares left and right limb performance. In this report, the Mean Limb Symmetry Index from RSI is calculated by dividing the lower mean RSI by the higher mean RSI and multiplying by 100. Values closer to 100% indicate more symmetrical performance.<br><br>
-    <strong>Center of mass displacement.</strong> Center of mass displacement describes the maximal downward movement of the CoM during contact and helps describe the landing strategy used during the drop jump (Pedley et al. 2025; Kipp et al. 2018).<br><br>
-    <strong>Vertical stiffness.</strong> Vertical stiffness expresses the relationship between peak vertical force and CoM displacement, reflecting spring-like behaviour of the lower limbs (Kipp et al. 2018; Horiuchi et al. 2022). Higher values usually indicate a stiffer and quicker spring-like response, whereas lower values indicate greater compliance.<br><br>
-    <strong>Spring correlation.</strong> Spring correlation describes how closely the vertical force-time profile follows the CoM displacement profile during contact and has been used as a movement strategy variable in recent drop-jump work (Pedley et al. 2025; Kumar et al. 2025). Values closer to 1,00 indicate a more spring-like pattern, whereas lower values suggest a less consistent coupling between loading and CoM motion.<br><br>
-    <strong>Peak braking force timing.</strong> Peak braking force timing indicates when the maximal braking force occurs within the contact phase and helps describe how quickly the athlete arrests downward motion after landing (Horiuchi et al. 2022; Pedley et al. 2025). Earlier timing may reflect a rapid braking strategy and a stiffer landing, while later timing may reflect a more prolonged absorption phase. Interpretation should always be made in relation to the athlete, the task, and the other variables in the report.<br><br>
-    <strong>Braking work.</strong> Braking work reflects energy absorption during landing (Kipp et al. 2018; Pedley et al. 2025). Higher values indicate that more energy is absorbed during the braking phase.<br><br>
-    <strong>Propulsive work.</strong> Propulsive work reflects energy generation during push-off (Kipp et al. 2018; Pedley et al. 2025). Higher values indicate greater positive work during the propulsion phase. Braking work and propulsive work should be interpreted together: higher braking work with relatively low propulsive work may indicate that more energy is absorbed than returned, while higher propulsive work relative to braking work suggests more effective push-off after landing.
-  </div>
 </div>
 </body>
 </html>

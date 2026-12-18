@@ -9,6 +9,7 @@ from scipy.signal import butter, filtfilt
 
 from app.config import AXIS_INDEX, Config
 from app.models import TrialResult, TrialSignals
+from app.protocols.sdj import TRIAL_SDJ30_L, TRIAL_SDJ30_R
 from app.protocols.common import TRIAL_DJ, active_sides_for_trial, contact_key_for_trial
 
 
@@ -148,21 +149,40 @@ def process_trial(signals: TrialSignals, cfg: Config) -> TrialResult:
     normalized_forces: Dict[str, np.ndarray] = {}
     side_map = {'L': {'Hip': 'L_Hip', 'Knee': 'L_Knee', 'Ankle': 'L_Ankle'}, 'R': {'Hip': 'R_Hip', 'Knee': 'R_Knee', 'Ankle': 'R_Ankle'}}
 
+    compare = cfg.dropjump_comparison and (
+        signals.trial_type == TRIAL_DJ or signals.trial_type in {TRIAL_SDJ30_L, TRIAL_SDJ30_R})
+    normalized_powers = {}
+    limb_com_timing_pct = {}
     sides_to_extract = ['L', 'R'] if signals.trial_type == TRIAL_DJ else active_sides
     for side in sides_to_extract:
         kin_side: Dict[str, np.ndarray] = {}
+        start, end = contact_start_s, takeoff_s
+        if compare and signals.trial_type == TRIAL_DJ:
+            limb = signals.raw_contacts.get(side)
+            if limb is None:
+                continue
+            start, end = limb.start_s, limb.end_s
+            _, limb_com_timing_pct[side], _ = compute_peak_com_displacement(
+                signals.point_time_s, signals.pelvis_tz, start, end, unit=cfg.pelvis_tz_unit)
         for joint_name, metric_key in side_map[side].items():
             if metric_key in signals.angles:
-                kin_side[joint_name] = interpolate_segment(signals.point_time_s, signals.angles[metric_key], contact_start_s, takeoff_s, cfg.phase_points)
+                kin_side[joint_name] = interpolate_segment(signals.point_time_s, signals.angles[metric_key], start, end, cfg.phase_points)
             if metric_key in signals.moments:
-                normalized_moments[f'{side}_{joint_name}'] = interpolate_segment(signals.point_time_s, signals.moments[metric_key], contact_start_s, takeoff_s, cfg.phase_points)
+                normalized_moments[f'{side}_{joint_name}'] = interpolate_segment(signals.point_time_s, signals.moments[metric_key], start, end, cfg.phase_points)
         normalized_kinematics[side] = kin_side
         force_xyz = np.stack([
             signals.forces[side][:, AXIS_INDEX[cfg.ap_axis]],
             signals.forces[side][:, AXIS_INDEX[cfg.ml_axis]],
             signals.forces[side][:, AXIS_INDEX[cfg.vertical_axis]],
         ], axis=1) / mass
-        normalized_forces[side] = interpolate_segment(signals.force_time_s, force_xyz, contact_start_s, takeoff_s, cfg.phase_points)
+        normalized_forces[side] = interpolate_segment(signals.force_time_s, force_xyz, start, end, cfg.phase_points)
+        if signals.joint_powers:
+            powers = {joint.lower(): signals.joint_powers[key] for joint, key in side_map[side].items()
+                      if key in signals.joint_powers}
+            normalized_powers[side] = {
+                joint: interpolate_segment(signals.point_time_s, values, start, end, cfg.phase_points)
+                for joint, values in powers.items()
+            }
 
     return TrialResult(
         trial_name=signals.trial_name,
@@ -193,4 +213,6 @@ def process_trial(signals: TrialSignals, cfg: Config) -> TrialResult:
         normalized_moments=normalized_moments,
         normalized_forces=normalized_forces,
         warnings=signals.warnings,
+        normalized_powers=normalized_powers,
+        limb_com_timing_pct=limb_com_timing_pct,
     )

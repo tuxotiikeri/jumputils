@@ -42,6 +42,7 @@ class TrialSignals:
     raw_force_rate_hz: float
     raw_csv_path: Path
     warnings: List[str] = field(default_factory=list)
+    joint_powers: Dict[str, np.ndarray] = field(default_factory=dict)
 
 @dataclass
 class TrialResult:
@@ -73,3 +74,5 @@ class TrialResult:
     normalized_moments: Dict[str, np.ndarray]
     normalized_forces: Dict[str, np.ndarray]
     warnings: List[str] = field(default_factory=list)
+    normalized_powers: Dict[str, Dict[str, np.ndarray]] = field(default_factory=dict)
+    limb_com_timing_pct: Dict[str, float] = field(default_factory=dict)

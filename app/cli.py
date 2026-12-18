@@ -27,6 +27,7 @@ from app.protocols.common import (
     platform_cm_for_trial,
     trial_family_label,
 )
+from app.reporting.dropjump_reference import DJ_REFERENCE_DIR, GROUP_NAMES, load_dropjump_references
 from app.reporting.exports import write_contact_csvs
 from app.reporting.formatting import fmt_date
 from app.reporting.html import render_report_html
@@ -40,6 +41,10 @@ def main() -> int:
     parser.add_argument('--recursive', action='store_true')
     parser.add_argument('--protocol', choices=['auto', 'dj', 'cmj'], default='auto', help='Auto processes both report types when present; dj and cmj select one type.')
     parser.add_argument('--cmj-report', choices=['performance', 'extended', 'both'], default='performance', help='Default: raw-CSV performance PDF. Motion analysis requires an explicit extended/both selection.')
+    parser.add_argument('--dj-reference-group', choices=tuple(GROUP_NAMES),
+                        help='TEKLI comparison group for DJ30 and SDJ30.')
+    parser.add_argument('--dj-reference-dir', type=Path, default=DJ_REFERENCE_DIR,
+                        help='Folder containing the TEKLI DJ30/SDJ30 reference files.')
     parser.add_argument('--cmj-reference', type=Path, help='Folder containing a single internal CMJ reference for the performance report.')
     parser.add_argument('--measurement-date', default=None, help='Override measurement date (YYYY-MM-DD).')
     parser.add_argument('--output', type=Path, default=Path('dropjump_report.html'))
@@ -138,7 +143,20 @@ def main() -> int:
         filter_hz=args.filter_hz,
         filter_order=args.filter_order,
         body_mass_override=args.body_mass,
+        dropjump_comparison=bool(args.dj_reference_group),
     )
+
+    dj_references = {}
+    if args.dj_reference_group:
+        if 'dj' not in selected_protocols:
+            parser.error('--dj-reference-group requires DJ/SDJ reporting.')
+        if any(ttype in {TRIAL_DJ, TRIAL_SDJ30_L, TRIAL_SDJ30_R} for _, ttype in trials):
+            try:
+                dj_references = load_dropjump_references(args.dj_reference_dir, args.dj_reference_group)
+            except (OSError, ValueError, KeyError, TypeError) as error:
+                parser.error(f'Could not load DJ30/SDJ30 reference: {error}')
+        elif 'dj' in present_protocols:
+            print('Skipped TEKLI reference: no DJ30 or SDJ30 trials found.')
 
     reference = None
     if args.cmj_reference is not None:
@@ -210,7 +228,8 @@ def main() -> int:
     sdj30_l_results = [r for r in results if r.trial_type == TRIAL_SDJ30_L]
     sdj30_r_results = [r for r in results if r.trial_type == TRIAL_SDJ30_R]
 
-    html = render_report_html(dj_results, sdj_l_results, sdj_r_results, sdj30_l_results, sdj30_r_results, cfg)
+    html = render_report_html(dj_results, sdj_l_results, sdj_r_results, sdj30_l_results, sdj30_r_results,
+                              cfg, references=dj_references, measurement_date_override=args.measurement_date)
     if cmj_output is not None:
         link = f'<p class="meta-box"><a href="{quote(cmj_output.with_suffix(".pdf").name if args.cmj_report != "extended" else cmj_output.name)}">Open CMJ performance report · {len(cmj_results)} trials</a></p>'
         html = html.replace("<div class='brand-bar'></div>", "<div class='brand-bar'></div>" + link, 1)
