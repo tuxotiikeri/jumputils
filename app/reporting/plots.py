@@ -223,9 +223,7 @@ def build_performance_bar(
     ax.yaxis.set_major_formatter(DECIMAL_FMT)
     ax.set_ylim(0, top)
     ax.set_xticks(np.arange(len(labels)), labels)
-    label_decimals = {'jump_height_m': 1, 'contact_time_s': 0}
-    if bilateral:
-        label_decimals['rsi_m_per_s'] = 2
+    label_decimals = {'jump_height_m': 1, 'contact_time_s': 0, 'rsi_m_per_s': 2}
     for positions, values, color, width in series:
         ax.bar(positions, values, color=color, width=width, zorder=2)
         if metric in label_decimals:
@@ -299,25 +297,25 @@ def build_biomech_figure(title: str, left_results: Sequence[TrialResult],
         ax = fig.add_subplot(gs[r, c])
         axis = 'xyz'[axis_idx]
         if kind == 'angle':
-            signal = f'angle_{joint.lower()}_{axis}'
+            signal = f'angle_{joint.lower()}_{axis}', ''
             extractor = kin_extractor_factory(joint, axis_idx)
         elif kind == 'moment':
-            signal = f'moment_{joint.lower()}_{axis}'
+            signal = f'{joint}Moment', axis.upper()
             extractor = moment_extractor_factory(joint, axis_idx)
         elif kind == 'power':
-            signal = f'power_{joint.lower()}'
+            signal = f'{joint}Power', 'Z'
 
             def extractor(res, side):
                 values = res.normalized_powers.get(side, {}).get(joint.lower())
                 return values if values is not None and np.isfinite(values).any() else None
         else:
-            signal = f'grf_{axis}'
+            signal = f'grf_{axis}', ''
             extractor = force_extractor_factory(axis_idx)
 
         left = aggregate_curves(left_results, 'L', extractor)
         right = aggregate_curves(right_results, 'R', extractor)
         band = reference.bands[signal] if reference else None
-        dashed = ('sdj' if limb_dj else mode) if signal == 'grf_z' else 'none'
+        dashed = ('sdj' if limb_dj else mode) if signal == ('grf_z', '') else 'none'
         plot_overlay(ax, left, right, ptitle, ylabel, peak_left, peak_right, dashed, band)
         if r == rows - 1:
             ax.set_xlabel('Ground Contact (%)', fontsize=10.5, color=METROPOLIA_DARK)

@@ -186,25 +186,34 @@ def read_c3d_trial(path: Path, trial_type: str, cfg: Config) -> TrialSignals:
             'RAnkleMoment_Theia', 'RightAnkleMoment_Theia', 'AnkleMoment_R', 'AnkleMomentRight'
         ],
     }
-    available_moment_labels = [label for label in point_labels if 'moment' in label.lower()]
-    # Match the normalized JCS fields exactly after removing the Nexus subject prefix.
-    channels = {label.rsplit(':', 1)[-1].casefold(): label for label in point_labels}
-    jcs_moments = {}
-    for key in moment_candidates:
-        base = key.replace('_', '').casefold() + 'moment_jcs_py'
-        hit = channels.get(base) or channels.get(f'{base}_normalized')
-        if hit:
-            jcs_moments[key] = get_c3d_point_series(c3d_obj, hit) / 1000.
-    if compare:
-        moments.update(jcs_moments)
-
     joint_powers = {}
-    power_inputs = {key: values for key, values in jcs_moments.items() if not key.endswith('_Hip')}
+    power_inputs = {}
+    channels = {label.rsplit(':', 1)[-1].casefold(): label for label in point_labels}
+    for key, candidates in moment_candidates.items():
+        joint = key.replace('_', '').casefold()
+        # Standard Nexus production channels take priority, even with a subject prefix.
+        standard_moment = channels.get(f'{joint}moment')
+        legacy_jcs = channels.get(f'{joint}moment_jcs_py') or channels.get(f'{joint}moment_jcs_py_normalized')
+        hit = standard_moment or legacy_jcs
+        if not hit and not compare:
+            hit = find_matching_label(point_labels, candidates)
+        if hit:
+            moments[key] = get_c3d_point_series(c3d_obj, hit) / 1000.
+        else:
+            warnings.append(f'Moment channel missing for {key}.')
+
+        power = channels.get(f'{joint}power')
+        if power:
+            # Nexus writes total joint power in Z, already normalized to W/kg.
+            joint_powers[key] = get_c3d_point_series(c3d_obj, power)[:, 2]
+        elif legacy_jcs and hit == legacy_jcs:
+            power_inputs[key] = moments[key]
+
     if power_inputs:
         from app.analysis.jcs_power import reconstruct_power
 
         rotations = {}
-        for segment in ('l_thigh', 'l_shank', 'l_foot', 'r_thigh', 'r_shank', 'r_foot'):
+        for segment in ('pelvis', 'l_thigh', 'l_shank', 'l_foot', 'r_thigh', 'r_shank', 'r_foot'):
             label = find_matching_label(rot_labels, [f'{segment}_4X4'])
             if label:
                 rotation = get_c3d_rotation_series(c3d_obj, label)[:, :3, :3].copy()
@@ -214,22 +223,14 @@ def read_c3d_trial(path: Path, trial_type: str, cfg: Config) -> TrialSignals:
                 rotations[segment] = rotation
         for key, moment in power_inputs.items():
             side, joint = key.lower().split('_')
-            parent, child = ('thigh', 'shank') if joint == 'knee' else ('shank', 'foot')
-            parent, child = f'{side}_{parent}', f'{side}_{child}'
+            parent, child = {
+                'hip': ('pelvis', f'{side}_thigh'),
+                'knee': (f'{side}_thigh', f'{side}_shank'),
+                'ankle': (f'{side}_shank', f'{side}_foot'),
+            }[joint]
             if parent in rotations and child in rotations:
                 joint_powers[key] = reconstruct_power(
                     key, moment, rotations[parent], rotations[child], point_rate_hz)
-
-    for metric, candidates in ({} if compare else moment_candidates).items():
-        hit = find_matching_label(point_labels, candidates)
-        if hit is not None:
-            # These C3D files store moments as Nmm/kg. Convert to Nm/kg.
-            moments[metric] = get_c3d_point_series(c3d_obj, hit)[:, :3] / 1000.0
-        else:
-            warnings.append(
-                f"Moment label missing for {metric}. Available POINT labels containing 'moment': "
-                + (', '.join(available_moment_labels) if available_moment_labels else 'none')
-            )
 
     pelvis_tz = None
     pelvis_source = None

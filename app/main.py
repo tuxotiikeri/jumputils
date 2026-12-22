@@ -3,15 +3,16 @@
 
 from __future__ import annotations
 
-import re
 import subprocess
 import sys
 import threading
 import webbrowser
-from datetime import datetime
+from datetime import date
 from pathlib import Path
 import tkinter as tk
 from tkinter import filedialog, messagebox, ttk
+
+from app.utils import jump_report_stem, next_report_path, safe_filename
 
 
 APP_DIR = Path(__file__).resolve().parent
@@ -20,26 +21,23 @@ CLI_MODULE = APP_DIR / "cli.py"
 REPORTS_DIR = PROJECT_DIR / "reports"
 DEFAULT_DATA_DIR = PROJECT_DIR / "data"
 FEMACL_REFERENCE_DIR = DEFAULT_DATA_DIR / "references" / "cmj_femacl"
-NO_REFERENCE = "Ei viitettä"
+NO_REFERENCE = "No reference"
 FEMACL_OPTION = "CMJ FemACL"
-CUSTOM_CMJ_OPTION = "CMJ – oma viitekansio"
+CUSTOM_CMJ_OPTION = "CMJ – custom reference folder"
 DJ_REFERENCE_OPTIONS = {
-    "DJ/SDJ – kaikki": "all",
-    "DJ/SDJ – naiset": "women",
-    "DJ/SDJ – miehet": "men",
+    "DJ/SDJ – all": "all",
+    "DJ/SDJ – women": "women",
+    "DJ/SDJ – men": "men",
 }
-
-
-def safe_filename(value: str) -> str:
-    value = re.sub(r'[<>:"/\\|?*\x00-\x1f]', "_", value.strip())
-    value = re.sub(r"[\s_]+", "_", value)
-    return value.strip(" ._") or "measured_person"
 
 
 def session_reports(output_html: Path) -> list[Path]:
     """Mixed sessions retain the DJ HTML and open the CMJ PDF separately."""
     pdf = output_html.with_suffix('.pdf')
     companion = output_html.with_name(output_html.stem+'_cmj.pdf')
+    paired_html = output_html.with_name(output_html.stem + '_cmj.html')
+    if pdf.is_file() and paired_html.is_file() and output_html.is_file():
+        return [output_html, pdf]
     reports = [pdf] if pdf.is_file() else ([output_html] if output_html.is_file() else [])
     if companion.is_file():
         reports.append(companion)
@@ -84,7 +82,7 @@ class JumputilsApp:
         ttk.Checkbutton(protocol_frame, text="CMJ", variable=self.cmj_var).grid(row=1, column=0, sticky="w", padx=(0, 18))
         ttk.Checkbutton(protocol_frame, text="DJ/SDJ", variable=self.dj_var).grid(row=1, column=1, sticky="w")
 
-        ttk.Label(frame, text="Vertailuryhmä").grid(row=6, column=0, sticky="w")
+        ttk.Label(frame, text="Reference group").grid(row=6, column=0, sticky="w")
         reference_menu = ttk.Combobox(
             frame, textvariable=self.reference_var, state="readonly",
             values=(NO_REFERENCE, *DJ_REFERENCE_OPTIONS, FEMACL_OPTION, CUSTOM_CMJ_OPTION),
@@ -159,20 +157,18 @@ class JumputilsApp:
         if reference == CUSTOM_CMJ_OPTION:
             folder_text = self.cmj_reference_var.get().strip()
             if not folder_text or not Path(folder_text).is_dir():
-                messagebox.showerror("Viitekansio puuttuu", "Valitse olemassa oleva CMJ-viitekansio.")
+                messagebox.showerror("Reference folder missing", "Select an existing CMJ reference folder.")
                 return
             cmj_directory = Path(folder_text)
         if (dj_group and not dj_selected) or (cmj_directory and not cmj_selected):
-            messagebox.showerror("Raporttityyppi puuttuu", "Valitse vertailuryhmää vastaava raporttityyppi.")
+            messagebox.showerror("Report type missing", "Select the report type that matches the reference group.")
             return
         if not CLI_MODULE.is_file():
             messagebox.showerror("Program file missing", f"Could not find:\n{CLI_MODULE}")
             return
 
         REPORTS_DIR.mkdir(parents=True, exist_ok=True)
-        stamp = datetime.now().strftime("%Y-%m-%d_%H%M%S_%f")
-        stem = f"{safe_filename(subject)}_jumps_{stamp}"
-        output_html = REPORTS_DIR / f"{stem}.html"
+        output_html = next_report_path(REPORTS_DIR, jump_report_stem(subject, date.today()))
 
         command = [
             sys.executable,
@@ -189,7 +185,7 @@ class JumputilsApp:
             str(output_html),
         ]
         if cmj_selected:
-            command.extend(["--cmj-report", "performance", "--cmj-force-source", "csv"])
+            command.extend(["--cmj-report", "performance", "--cmj-force-source", "csv", "--canonical-pdf-name"])
             if cmj_directory:
                 command.extend(["--cmj-reference", str(cmj_directory)])
         if dj_group:

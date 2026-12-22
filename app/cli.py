@@ -1,6 +1,7 @@
 """Command-line orchestration for report generation."""
 
 import argparse
+from datetime import date
 from html import escape
 import re
 from pathlib import Path
@@ -32,7 +33,7 @@ from app.reporting.exports import write_contact_csvs
 from app.reporting.formatting import fmt_date
 from app.reporting.html import render_report_html
 from app.reporting.cmj_exports import write_cmj_report
-from app.utils import ensure_parent, supplementary_dir
+from app.utils import ensure_parent, jump_report_stem, next_report_path, supplementary_dir
 
 
 def main() -> int:
@@ -47,7 +48,9 @@ def main() -> int:
                         help='Folder containing the TEKLI DJ30/SDJ30 reference files.')
     parser.add_argument('--cmj-reference', type=Path, help='Folder containing a single internal CMJ reference for the performance report.')
     parser.add_argument('--measurement-date', default=None, help='Override measurement date (YYYY-MM-DD).')
-    parser.add_argument('--output', type=Path, default=Path('dropjump_report.html'))
+    parser.add_argument('--output', type=Path)
+    parser.add_argument('--canonical-pdf-name', action='store_true',
+                        help='Use the primary report basename for the CMJ PDF in mixed sessions.')
     parser.add_argument('--subject', default='', help='Measured person shown on the report.')
     parser.add_argument('--summary-csv', type=Path, default=None, help='Optional explicit DJ/SDJ summary CSV path. Default: supplementary analysis / report name.')
     parser.add_argument('--contact-csv', type=Path, default=None, help='Optional explicit DJ/SDJ contact CSV path. Default: supplementary analysis / report name.')
@@ -107,13 +110,17 @@ def main() -> int:
             parser.error('CMJ performance reporting requires raw force CSV. C3D force is available only with --cmj-report extended.')
         args.cmj_force_source = 'csv'
     if args.measurement_date:
-        from datetime import datetime
         try:
-            datetime.strptime(args.measurement_date, '%Y-%m-%d')
+            date.fromisoformat(args.measurement_date)
         except ValueError:
             parser.error('--measurement-date must be YYYY-MM-DD')
 
-    output_html = args.output
+    default_named_output = args.output is None and bool(args.subject.strip())
+    if default_named_output:
+        report_date = date.fromisoformat(args.measurement_date) if args.measurement_date else date.today()
+        output_html = next_report_path(Path.cwd(), jump_report_stem(args.subject, report_date))
+    else:
+        output_html = args.output or Path('dropjump_report.html')
     export_dir = supplementary_dir(output_html)
     summary_csv = args.summary_csv if args.summary_csv is not None else export_dir / (output_html.stem+'_summary.csv')
     contact_csv = args.contact_csv if args.contact_csv is not None else export_dir / (output_html.stem+'_contact_phases.csv')
@@ -212,12 +219,15 @@ def main() -> int:
     # Keep the requested output as the primary report; mixed folders get a
     # companion CMJ report, linked from the existing DJ page.
     cmj_output = None
+    cmj_pdf = None
     if cmj_results:
         cmj_output = output_html.with_name(output_html.stem + '_cmj.html') if results else output_html
+        pdf_base = output_html if args.canonical_pdf_name or default_named_output else cmj_output
+        cmj_pdf = pdf_base.with_suffix('.pdf')
         write_cmj_report(cmj_results, cfg, cmj_output, cmj_errors,
                          report_mode=args.cmj_report, measurement_date=args.measurement_date,
-                         reference=reference)
-        print(f'Wrote CMJ report to {cmj_output.with_suffix(".pdf") if args.cmj_report != "extended" else cmj_output}')
+                         reference=reference, pdf_path=cmj_pdf)
+        print(f'Wrote CMJ report to {cmj_pdf if args.cmj_report != "extended" else cmj_output}')
         print(f'CMJ: {len(cmj_results)} trials; best height: {max(cmj_results, key=lambda r: r.metrics["jump_height_m"]).trial_name}')
     if not results:
         return 0
@@ -231,7 +241,7 @@ def main() -> int:
     html = render_report_html(dj_results, sdj_l_results, sdj_r_results, sdj30_l_results, sdj30_r_results,
                               cfg, references=dj_references, measurement_date_override=args.measurement_date)
     if cmj_output is not None:
-        link = f'<p class="meta-box"><a href="{quote(cmj_output.with_suffix(".pdf").name if args.cmj_report != "extended" else cmj_output.name)}">Open CMJ performance report · {len(cmj_results)} trials</a></p>'
+        link = f'<p class="meta-box"><a href="{quote(cmj_pdf.name if args.cmj_report != "extended" else cmj_output.name)}">Open CMJ performance report · {len(cmj_results)} trials</a></p>'
         html = html.replace("<div class='brand-bar'></div>", "<div class='brand-bar'></div>" + link, 1)
     elif cmj_errors:
         note = '<div class="meta-box"><strong>CMJ files could not be analyzed</strong><ul>'+''.join('<li>'+escape(e)+'</li>' for e in cmj_errors)+'</ul></div>'

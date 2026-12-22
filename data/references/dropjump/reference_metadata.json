@@ -1,5 +1,5 @@
 {
-  "schema_version": 1,
+  "schema_version": 2,
   "project": "TEKLI / Metropolia Movement Laboratory",
   "activity_folder": "dropjump",
   "groups": [
@@ -116,33 +116,75 @@
   },
   "sign_and_units": {
     "curve_units": {
-      "angle_pelvis_x": "degrees",
-      "angle_pelvis_y": "degrees",
-      "angle_pelvis_z": "degrees",
-      "angle_hip_x": "degrees",
-      "angle_hip_y": "degrees",
-      "angle_hip_z": "degrees",
-      "angle_knee_x": "degrees",
-      "angle_knee_y": "degrees",
-      "angle_knee_z": "degrees",
-      "angle_ankle_x": "degrees",
-      "angle_ankle_y": "degrees",
-      "angle_ankle_z": "degrees",
-      "moment_hip_x": "Nm/kg",
-      "moment_hip_y": "Nm/kg",
-      "moment_hip_z": "Nm/kg",
-      "moment_knee_x": "Nm/kg",
-      "moment_knee_y": "Nm/kg",
-      "moment_knee_z": "Nm/kg",
-      "moment_ankle_x": "Nm/kg",
-      "moment_ankle_y": "Nm/kg",
-      "moment_ankle_z": "Nm/kg",
-      "grf_x": "N/kg",
-      "grf_y": "N/kg",
-      "grf_z": "N/kg",
-      "power_hip": "W/kg",
-      "power_knee": "W/kg",
-      "power_ankle": "W/kg"
+      "angle_pelvis_x": {
+        "": "degrees"
+      },
+      "angle_pelvis_y": {
+        "": "degrees"
+      },
+      "angle_pelvis_z": {
+        "": "degrees"
+      },
+      "angle_hip_x": {
+        "": "degrees"
+      },
+      "angle_hip_y": {
+        "": "degrees"
+      },
+      "angle_hip_z": {
+        "": "degrees"
+      },
+      "angle_knee_x": {
+        "": "degrees"
+      },
+      "angle_knee_y": {
+        "": "degrees"
+      },
+      "angle_knee_z": {
+        "": "degrees"
+      },
+      "angle_ankle_x": {
+        "": "degrees"
+      },
+      "angle_ankle_y": {
+        "": "degrees"
+      },
+      "angle_ankle_z": {
+        "": "degrees"
+      },
+      "HipMoment": {
+        "X": "Nm/kg",
+        "Y": "Nm/kg",
+        "Z": "Nm/kg"
+      },
+      "KneeMoment": {
+        "X": "Nm/kg",
+        "Y": "Nm/kg",
+        "Z": "Nm/kg"
+      },
+      "AnkleMoment": {
+        "X": "Nm/kg",
+        "Y": "Nm/kg",
+        "Z": "Nm/kg"
+      },
+      "grf_x": {
+        "": "N/kg"
+      },
+      "grf_y": {
+        "": "N/kg"
+      },
+      "grf_z": {
+        "": "N/kg"
+      },
+      "HipPower": {
+        "Z": "W/kg"
+      },
+      "KneePower": {
+        "Z": "W/kg"
+      },
+      "AnklePower": {
+        "Z": "W/kg"
+      }
     },
     "angles": "Use anatomical ProCalc Theia joint angles in the existing clinical component order. DJ pelvis: use the LeftPelvisAngles_Theia convention in both limb windows as a common whole-pelvis frame. The right field is a Y/Z mirror of the same pelvis, so averaging those opposite signs would suppress true pelvis motion. SDJ pelvis: apply the stance-side ProCalc field, so Y/Z reflect a common stance-relative convention across mirrored tasks. A paired CGM angle audit records model differences, particularly weak agreement on ankle Y; no empirically fitted sign flips.",
     "moments": "Clinical CGM-style projections of Theia JCS_PY only. The physical projections are already body-mass normalised at generation, including exports displaying N.mm. Divide by 1000 once for Nm/kg. Keep the existing clinical side signs.",
@@ -279,6 +321,7 @@
   "report_integration": {
     "keys": "dataset_id, test_type, limb_role=pooled, signal or metric; select unit explicitly for discrete metrics.",
     "curve_display": "Use one translucent light-gray fill between lower and upper at ground_contact_pct, with no mean line.",
-    "requirements": "Match 30 cm protocol, coordinate convention and units before comparison."
+    "requirements": "Match 30 cm protocol, coordinate convention and units before comparison.",
+    "nexus_channels": "Both standard side prefixes use the same pooled reference band, e.g. LKneeMoment and RKneeMoment share KneeMoment. The component column stores X/Y/Z for moments and Z (total joint power) for powers."
   }
 }

@@ -21,7 +21,7 @@ def _finite_json(value):
 
 
 def write_cmj_report(results, cfg, output: Path, errors=(), report_mode='both', measurement_date=None,
-                     reference=None):
+                     reference=None, pdf_path: Path | None = None):
     """One report per folder; stable trial_id disambiguates duplicate basenames."""
     ensure_parent(output)
     export_dir = supplementary_dir(output)
@@ -77,7 +77,7 @@ def write_cmj_report(results, cfg, output: Path, errors=(), report_mode='both', 
     }), ensure_ascii=False, allow_nan=False, indent=2), encoding='utf-8')
     exports.append(('Complete analysis JSON', manifest_path))
     from app.reporting.cmj_performance import write_performance_pdf, render_performance_html
-    pdf_path = output.with_suffix('.pdf')
+    pdf_path = pdf_path or output.with_suffix('.pdf')
     html_path = output.with_suffix('.html')
     extended_path = output.with_name(output.stem+'_extended.html')
     has_motion = any(r.angles_deg or r.joint_metrics for r in results)

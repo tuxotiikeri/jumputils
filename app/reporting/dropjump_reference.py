@@ -7,6 +7,8 @@ from pathlib import Path
 
 import numpy as np
 
+from app.utils import reference_curve_key
+
 
 REFERENCE_ROOT = Path(__file__).resolve().parents[2] / 'data' / 'references'
 DJ_REFERENCE_DIR = REFERENCE_ROOT / 'dropjump'
@@ -31,7 +33,7 @@ class DropJumpReference:
     test_type: str
     group: str
     n: int
-    bands: dict[str, tuple[np.ndarray, np.ndarray]]
+    bands: dict[tuple[str, str], tuple[np.ndarray, np.ndarray]]
     metrics: dict[tuple[str, str], tuple[float, float]]
     medians: dict[tuple[str, str], float] = field(default_factory=dict)
 
@@ -43,7 +45,8 @@ class DropJumpReference:
 def load_dropjump_references(directory: Path, group: str) -> dict[str, DropJumpReference]:
     """Load both test types for a chosen group, enforcing the published schema."""
     metadata = json.loads((directory / 'reference_metadata.json').read_text(encoding='utf-8-sig'))
-    if metadata['schema_version'] != 1 or group not in GROUP_NAMES:
+    version = metadata['schema_version']
+    if version not in {1, 2} or group not in GROUP_NAMES:
         raise ValueError('Unsupported drop-jump reference schema or group.')
     selected = [item for item in metadata['groups'] if item['subgroup'] == group]
     if len(selected) != len(TEST_TYPES) or {item['test_type'] for item in selected} != set(TEST_TYPES):
@@ -52,6 +55,13 @@ def load_dropjump_references(directory: Path, group: str) -> dict[str, DropJumpR
     def read_rows(filename):
         with (directory / filename).open(encoding='utf-8-sig', newline='') as stream:
             return list(csv.DictReader(stream))
+
+    units = metadata['sign_and_units']['curve_units']
+    if version == 1:
+        expected_curves = {reference_curve_key(signal) for signal in units}
+    else:
+        expected_curves = {(signal, component) for signal, axes in units.items()
+                           for component in axes}
 
     all_curves = read_rows('jump_reference_curves.csv')
     all_values = read_rows('jump_reference_values.csv')
@@ -79,8 +89,9 @@ def load_dropjump_references(directory: Path, group: str) -> dict[str, DropJumpR
 
         curves = {}
         for row, _, _, lower, upper in dataset_rows(all_curves):
-            curves.setdefault(row['signal'], []).append((int(row['ground_contact_pct']), lower, upper))
-        if curves.keys() != metadata['sign_and_units']['curve_units'].keys():
+            key = reference_curve_key(row['signal']) if version == 1 else (row['signal'], row['component'])
+            curves.setdefault(key, []).append((int(row['ground_contact_pct']), lower, upper))
+        if curves.keys() != expected_curves:
             raise ValueError(f'Missing or unexpected curve signals in {dataset}.')
         bands = {}
         for signal, points in curves.items():

@@ -54,9 +54,9 @@ Polut ratkaistaan suhteessa repositorion sijaintiin. Projekti toimii siksi esime
 
 Valitse mittauskansio, kirjoita mitattavan nimi ja valitse **CMJ**, **DJ/SDJ** tai molemmat. Oletuksena molemmat ovat valittuina. **Create report** käsittelee kansiosta löytyvät valitut suoritustyypit ja ilmoittaa, jos jokin valittu tyyppi puuttuu. CMJ:n perusraportti avautuu PDF:nä, DJ/SDJ HTML:nä. HTML- ja PDF-raportit tallennetaan `reports`-kansioon. CSV- ja JSON-viennit ovat erillään kansiossa `reports/supplementary analysis/RAPORTIN_NIMI/`.
 
-**Vertailuryhmä**-valikossa TEKLI:n kaikki, naiset ja miehet koskevat DJ30- ja SDJ30-raportteja. Valinta **CMJ FemACL** käyttää alustavaa 13 tutkittavan CMJ-ryhmäviitettä. Valikosta voi valita myös oman CMJ-viitekansion. Kutakin raporttityyppiä voi edelleen muodostaa ilman viitettä.
+**Reference group** -valikossa TEKLI-valinnat **DJ/SDJ – all**, **DJ/SDJ – women** ja **DJ/SDJ – men** koskevat DJ30- ja SDJ30-raportteja. Valinta **CMJ FemACL** käyttää alustavaa 13 tutkittavan CMJ-ryhmäviitettä. Valikosta voi valita myös oman CMJ-viitekansion. Kutakin raporttityyppiä voi edelleen muodostaa ilman viitettä.
 
-DJ30/SDJ30-kuvaajissa viite on vaaleanharmaa ±1 SD -alue. Taulukossa viitteen keskiarvo ja SD näkyvät yhdessä sarakkeessa. Hyppykorkeuden, kontaktiajan ja RSI:n palkkikuvaajissa harmaa alue on ±1 SD ja viiva tutkittavakohtaisista arvoista laskettu ryhmämediaani. 15 cm:n SDJ käyttää omaa raporttiosiota. Nivelmomentteihin ja -tehoihin tarvitaan yhteensopivat Theia JCS_PY -kanavat. Jos mitattu kanava puuttuu, kyseinen paneeli näyttää pelkän viitealueen. Viite on muodostettu Axiom 2025.1.6 -mallilla.
+DJ30/SDJ30-kuvaajissa viite on vaaleanharmaa ±1 SD -alue. Taulukossa viitteen keskiarvo ja SD näkyvät yhdessä sarakkeessa. Hyppykorkeuden, kontaktiajan ja RSI:n palkkikuvaajissa harmaa alue on ±1 SD ja viiva tutkittavakohtaisista arvoista laskettu ryhmämediaani. 15 cm:n SDJ käyttää omaa raporttiosiota. Tuotannossa raportti lukee Nexuksen vakiokanavat, kuten `LKneeMoment` ja `LKneePower`. Momentit ovat Nmm/kg ja kokonaisnivelteho W/kg luetaan Z-komponentista. Vanhoja tutkimusvientejä tuetaan edelleen. Viite-CSV käyttää yhteistä nimeä `KneeMoment` tai `KneePower` ja erillistä `component`-saraketta, koska sama käyrä toimii kummankin puolen vertailuna. Jos mitattu kanava puuttuu, kyseinen paneeli näyttää pelkän viitealueen. Viite on muodostettu Axiom 2025.1.6 -mallilla.
 
 Viiteaineistojen ryhmätason CSV- ja metatietotiedostot tulevat sovelluksen mukana kansioissa `data/references/dropjump` ja `data/references/cmj_femacl`. Komentorivillä käytetään `--dj-reference-group all|women|men` tai `--cmj-reference <kansio>`. TEKLI-viitteen sijainnin voi vaihtaa valinnalla `--dj-reference-dir <kansio>`.
 
@@ -84,7 +84,7 @@ Tiedostonimet `CMJ_1.c3d`, `CMJ_2.c3d` jne. tunnistetaan automaattisesti (myös 
 
 Laaja HTML-raportti niveltyöstä, tehoista, thoraxista ja sekvensoinnista jää rinnalle nimellä `_extended.html`, kun liikeanalyysikanavia on käytettävissä. `--cmj-report performance|extended|both` valitsee sisällön (oletus `performance`; laaja liikeanalyysi vain erikseen valittaessa). Voimalevydatasta tehdään perusraportti ilman liikeanalyysisivuja. Virheelliset tiedostot ja analyysin huomautukset kirjataan lokiin ja JSON-vientiin.
 
-Kun molemmat suoritustyypit on valittu ja niistä löytyy analysoitavia suorituksia, sovellus avaa DJ/SDJ-raportin sekä CMJ-PDF:n, jonka nimi päättyy `_cmj.pdf`. DJ-raportissa on myös linkki CMJ-PDF:ään.
+Kun kansiossa on sekä DJ/SDJ- että CMJ-suorituksia, käyttöliittymä avaa DJ/SDJ-HTML:n ja CMJ-PDF:n. Molemmilla on sama nimirunko, esimerkiksi `Test_Person_jumps_18_12_2026`. DJ-raportissa on linkki CMJ-PDF:ään. Jos samanniminen raportti on jo tallennettu, käyttöliittymä käyttää uutta alikansiota. Komentorivillä `--canonical-pdf-name` käyttää samaa nimirunkoa myös silloin, kun `--output` on annettu.
 
 ```bat
 env\python.exe -m app.cli data\kuura --protocol cmj --subject "Kuura" --output reports\kuura_cmj.html
